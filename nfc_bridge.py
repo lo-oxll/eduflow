@@ -73,6 +73,15 @@ def login_check():
 def register_nfc_bridge(app):
     from nfc_attendance import register_nfc
 
-    here = os.path.dirname(os.path.abspath(__file__))
-    db_path = os.path.join(here, "nfc_attendance.db").replace("\\", "/")
-    register_nfc(app, database_url="sqlite:///" + db_path, login_check=login_check)
+    url = os.getenv("NFC_DATABASE_URL")
+    if not url:
+        try:
+            from database import get_sqlalchemy_url  # core/database.py (Supabase/PostgreSQL)
+            url = get_sqlalchemy_url()
+        except ImportError:
+            url = None
+    if not url:  # no PostgreSQL configured: local SQLite file
+        here = os.path.dirname(os.path.abspath(__file__))
+        db_path = os.path.join(here, "nfc_attendance.db").replace("\\", "/")
+        url = "sqlite:///" + db_path
+    register_nfc(app, database_url=url, login_check=login_check)

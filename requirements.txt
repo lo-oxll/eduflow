@@ -14,11 +14,13 @@ redis==7.1.0
 
 # حضور البطاقات (NFC)
 SQLAlchemy>=2.0,<3
-pyscard>=2.0,<3
+# قارئ البطاقات: يُثبَّت تلقائياً على ويندوز فقط. على لينكس/ماك ثبّته يدوياً (pip install pyscard)
+# على الجهاز المتصل بالقارئ فقط؛ الأجهزة الأخرى (متصفح/استضافة) لا تحتاجه.
+pyscard>=2.0,<3 ; platform_system == "Windows"
 
-# Production WSGI servers
+# Production WSGI servers (waitress: serve.py on any OS; gunicorn: Render/Railway/Linux)
 gunicorn==21.2.0 ; platform_system != "Windows"
-waitress==3.0.0 ; platform_system == "Windows"
+waitress==3.0.0
 
 # Database drivers
 # - SQLite fallback works with the stdlib (used in local development)

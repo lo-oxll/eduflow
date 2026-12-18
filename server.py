@@ -1,6 +1,7 @@
 import os
 import sys
 import datetime
+import decimal
 import secrets
 import jwt
 import bcrypt
@@ -8,6 +9,7 @@ import json
 from functools import wraps
 from urllib.parse import urlparse
 from flask import Flask, request, jsonify, send_from_directory, g
+from flask.json.provider import DefaultJSONProvider
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 from dotenv import load_dotenv
@@ -19,7 +21,7 @@ if BASE_DIR not in sys.path:
 if CORE_DIR not in sys.path:
     sys.path.append(CORE_DIR)
 
-from database import init_db, get_mysql_pool, get_unique_school_code, get_unique_teacher_code, get_teacher_subjects, get_teacher_students, assign_teacher_to_class, remove_teacher_from_class, get_teacher_class_assignments, get_class_teachers, get_school_teachers_with_assignments, get_school_teacher_class_assignments, get_database_info, group_concat_sql
+from database import init_db, enable_rls_on_public_tables, get_mysql_pool, get_unique_school_code, get_unique_teacher_code, get_teacher_subjects, get_teacher_students, assign_teacher_to_class, remove_teacher_from_class, get_teacher_class_assignments, get_class_teachers, get_school_teachers_with_assignments, get_school_teacher_class_assignments, get_database_info, group_concat_sql
 from security import setup_security
 from performance import setup_performance_monitoring, register_performance_endpoints
 from cache import setup_cache
@@ -33,6 +35,23 @@ from eduflow_backup import backup_once, last_backup, start_backup_thread
 load_dotenv()
 
 app = Flask(__name__, static_folder='public')
+
+
+class _EduflowJSONProvider(DefaultJSONProvider):
+    """PostgreSQL returns date/datetime/Decimal objects where SQLite returned text
+    and numbers. Serialise them the way the front-end already expects."""
+    @staticmethod
+    def default(o):
+        if isinstance(o, datetime.datetime):
+            return o.strftime('%Y-%m-%d %H:%M:%S')
+        if isinstance(o, datetime.date):
+            return o.isoformat()
+        if isinstance(o, decimal.Decimal):
+            return int(o) if o == o.to_integral_value() else float(o)
+        return DefaultJSONProvider.default(o)
+
+
+app.json = _EduflowJSONProvider(app)
 
 # Behind a reverse proxy (nginx / Render / Railway) the real client IP is in
 # X-Forwarded-For. Required for rate limiting per client.
@@ -148,6 +167,7 @@ def add_security_headers(response):
 
 # Initialize database
 init_db()
+enable_rls_on_public_tables()  # Supabase: block the public REST API (no-op on SQLite)
 
 # Setup security middleware
 security_middleware = setup_security(app, get_mysql_pool())
