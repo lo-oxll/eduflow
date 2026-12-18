@@ -657,7 +657,7 @@ class SecurityMiddleware:
         endpoint = request.endpoint or ''
         if 'login' in endpoint.lower() or 'auth' in endpoint.lower():
             limit_type = 'auth'
-        elif endpoint.startswith('api'):
+        elif endpoint.startswith('api') or request.path.startswith('/nfc/api/device/'):
             limit_type = 'api'
         else:
             limit_type = 'default'
