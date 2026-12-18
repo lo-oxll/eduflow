@@ -6,14 +6,15 @@
   <title>EduFlow - نظام إدارة المدارس المتكامل</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="assets/css/unified-design-system.css">
-  <link rel="stylesheet" href="assets/css/unified-components.css">
-  <link rel="stylesheet" href="assets/css/responsive-utilities.css">
-  <link rel="stylesheet" href="assets/css/accessibility-enhancements.css">
-  <link rel="stylesheet" href="assets/css/styles.css">
-  <link rel="stylesheet" href="assets/css/enhanced.css">
-  <link rel="stylesheet" href="assets/css/design-system.css">
+  <link rel="stylesheet" href="/assets/css/unified-design-system.css">
+  <link rel="stylesheet" href="/assets/css/unified-components.css">
+  <link rel="stylesheet" href="/assets/css/responsive-utilities.css">
+  <link rel="stylesheet" href="/assets/css/accessibility-enhancements.css">
+  <link rel="stylesheet" href="/assets/css/styles.css">
+  <link rel="stylesheet" href="/assets/css/enhanced.css">
+  <link rel="stylesheet" href="/assets/css/design-system.css">
   <style>
+    [hidden]{display:none!important}
     .quick-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1rem}
     .quick-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.45rem;
       width:100%;padding:1.4rem 1rem;border-radius:14px;border:1px solid rgba(255,255,255,.18);
@@ -54,7 +55,7 @@
       </div>
     </section>
 
-    <section class="role-selection" aria-labelledby="quick-actions-heading">
+    <section class="role-selection" id="quickAccess" aria-labelledby="quick-actions-heading">
       <div class="container">
         <div class="section-title">
           <h3 id="quick-actions-heading">الدخول السريع</h3>
@@ -76,6 +77,12 @@
     </section>
 
     <div id="portals" hidden>
+    <div class="container" style="text-align:center;padding:1.5rem 0 0;">
+      <button type="button" class="btn btn-secondary" onclick="togglePortals()">
+        <i class="fas fa-arrow-right" aria-hidden="true"></i>
+        رجوع
+      </button>
+    </div>
     <section class="role-selection" aria-labelledby="role-selection-heading">
       <div class="container">
         <div class="section-title">
@@ -229,13 +236,16 @@
   </div>
 
   <script>
-    // إظهار/إخفاء بوابات الدخول الأربع
+    // عند الضغط على «البوابات الأربع» تختفي الأزرار العلوية وتظهر البوابات، و«رجوع» يعيدها
     function togglePortals() {
       const box = document.getElementById('portals');
+      const quick = document.getElementById('quickAccess');
       const btn = document.getElementById('portalsBtn');
-      box.hidden = !box.hidden;
-      if (btn) btn.setAttribute('aria-expanded', String(!box.hidden));
-      if (!box.hidden) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const show = box.hidden;
+      box.hidden = !show;
+      if (quick) quick.hidden = show;
+      if (btn) btn.setAttribute('aria-expanded', String(show));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     // وظائف إدارة النوافذ المنبثقة
@@ -420,6 +430,6 @@
       }
     });
   </script>
-  <script src="assets/js/loading-feedback.js"></script>
+  <script src="/assets/js/loading-feedback.js"></script>
 </body>
 </html>
