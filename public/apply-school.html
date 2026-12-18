@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>طلب انضمام مدرسة - EduFlow</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/unified-design-system.css">
+  <style>
+    body { font-family: 'Cairo', sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+    label { display: block; margin-top: 0.75rem; font-weight: 600; }
+    input, select { width: 100%; padding: 0.65rem; margin-top: 0.25rem; }
+    .msg { margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <p><a href="/">← العودة</a></p>
+  <h1>طلب انضمام مدرسة</h1>
+  <p>بعد الموافقة اليدوية من الإدارة ستصلك بيانات الدخول عبر البريد إن كان SMTP مفعّلاً.</p>
+  <form id="applyForm">
+    <label>اسم المدرسة<input name="school_name" required></label>
+    <label>اسم المسؤول<input name="contact_name" required></label>
+    <label>البريد الإلكتروني<input name="contact_email" type="email" required></label>
+    <label>الهاتف<input name="contact_phone"></label>
+    <label>نوع الدراسة<input name="study_type" value="عام" required></label>
+    <label>المرحلة
+      <select name="level">
+        <option>ابتدائي</option>
+        <option>متوسطة</option>
+        <option>ثانوية</option>
+      </select>
+    </label>
+    <label>نوع الجنس
+      <select name="gender_type">
+        <option>مختلط</option>
+        <option>بنين</option>
+        <option>بنات</option>
+      </select>
+    </label>
+    <label style="display:flex;gap:0.5rem;align-items:center;margin-top:1rem;">
+      <input type="checkbox" name="accepted_terms" required>
+      أوافق على <a href="/terms.html" target="_blank">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank">الخصوصية</a>
+    </label>
+    <button type="submit" style="margin-top:1.25rem;width:100%;padding:0.75rem;">إرسال الطلب</button>
+    <p class="msg" id="msg"></p>
+  </form>
+  <script>
+    document.getElementById('applyForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      payload.accepted_terms = !!fd.get('accepted_terms');
+      const msg = document.getElementById('msg');
+      try {
+        const res = await fetch('/api/public/school-applications', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error_ar || data.error || 'فشل الإرسال');
+        msg.textContent = 'تم إرسال الطلب بنجاح. بانتظار موافقة الإدارة.';
+        e.target.reset();
+      } catch (err) {
+        msg.textContent = err.message;
+      }
+    });
+  </script>
+</body>
+</html>

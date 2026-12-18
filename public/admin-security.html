@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>أمان حساب المدير - EduFlow</title>
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--text:#e2e8f0;--muted:#94a3b8;--ok:#22c55e;--bad:#ef4444;--accent:#3b82f6}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.5rem;background:#111c33;border-bottom:1px solid #24344f}
+  header h1{font-size:1.15rem;margin:0}
+  a.btn{color:#fff;background:var(--accent);text-decoration:none;padding:.5rem .9rem;border-radius:8px;font-size:.9rem}
+  main{max-width:760px;margin:2rem auto;padding:0 1rem}
+  section{background:var(--card);border:1px solid #2b3c57;border-radius:12px;padding:1.5rem}
+  h2{margin-top:0;font-size:1.05rem}
+  p{line-height:1.8;color:var(--muted)}
+  code{display:inline-block;background:#0b1220;border:1px solid #2b3c57;border-radius:8px;padding:.6rem .9rem;font-size:1.1rem;letter-spacing:.12em;color:#7dd3fc}
+  input{width:100%;max-width:320px;padding:.6rem .8rem;border-radius:8px;border:1px solid #334867;background:#0b1220;color:var(--text);font-size:1rem;margin:.4rem 0}
+  button{cursor:pointer;border:0;border-radius:8px;padding:.6rem 1rem;font-size:.95rem;color:#fff;background:var(--accent);margin:.3rem .2rem}
+  button.danger{background:var(--bad)}
+  button.ghost{background:transparent;border:1px solid #334867;color:var(--text)}
+  .status{font-weight:bold}
+  .status.on{color:var(--ok)}
+  .status.off{color:var(--bad)}
+  .msg{min-height:1.5em;color:var(--muted)}
+  .hint{font-size:.85rem}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<header>
+  <h1>أمان حساب المدير</h1>
+  <a class="btn" href="/admin-dashboard.html">رجوع إلى اللوحة</a>
+</header>
+<main>
+  <section>
+    <h2>التحقق بخطوتين (TOTP)</h2>
+    <p>حالة الحساب: <span id="state" class="status off">…</span></p>
+    <p class="hint">يعمل مع Google Authenticator أو Microsoft Authenticator أو أي تطبيق TOTP آخر.</p>
+    <div id="offBox" hidden>
+      <button id="start">بدء الإعداد</button>
+    </div>
+    <div id="setupBox" hidden>
+      <p>امسح رمز QR بتطبيق المصادقة، أو أضف المفتاح يدوياً:</p>
+      <img id="qr" alt="QR" width="220" height="220" style="background:#fff;border-radius:8px;padding:6px">
+      <p><code id="secret" dir="ltr"></code></p>
+      <label for="code">أدخل الرمز المكوّن من 6 أرقام:</label>
+      <input id="code" dir="ltr" inputmode="numeric" maxlength="6" placeholder="123456">
+      <button id="enable">تفعيل</button>
+    </div>
+    <div id="onBox" hidden>
+      <p>التحقق بخطوتين مفعّل. لتعطيله أدخل الرمز الحالي من تطبيق المصادقة:</p>
+      <input id="disableCode" dir="ltr" inputmode="numeric" maxlength="6" placeholder="123456">
+      <button class="danger" id="disable">تعطيل</button>
+    </div>
+    <p id="msg" class="msg"></p>
+  </section>
+  <section style="margin-top:1rem">
+    <h2>النسخ الاحتياطي لقاعدة EduFlow</h2>
+    <p>آخر نسخة: <span id="bstate">…</span></p>
+    <button id="bnow">نسخ احتياطي الآن</button>
+    <p id="bmsg" class="msg"></p>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const msg = t => { $('#msg').textContent = t; };
+const request = async (url, options = {}) => {
+  const response = await fetch(url, {
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    ...options
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error_ar || data.error || `HTTP ${response.status}`);
+  return data;
+};
+async function load() {
+  const s = await request('/api/admin/2fa/status');
+  $('#state').textContent = s.enabled ? 'مفعّل' : 'غير مفعّل';
+  $('#state').className = 'status ' + (s.enabled ? 'on' : 'off');
+  $('#offBox').hidden = s.enabled;
+  $('#onBox').hidden = !s.enabled;
+  $('#setupBox').hidden = true;
+}
+$('#start').onclick = async () => {
+  try {
+    const r = await request('/api/admin/2fa/setup', { method: 'POST', body: '{}' });
+    $('#secret').textContent = r.secret;
+    $('#qr').src = 'data:image/svg+xml;base64,' + r.qr_code;
+    $('#setupBox').hidden = false;
+    msg('امسح رمز QR ثم أدخل الرمز الظاهر في التطبيق للتأكيد.');
+  } catch (e) { msg(e.message); }
+};
+$('#enable').onclick = async () => {
+  try {
+    const r = await request('/api/admin/2fa/enable', {
+      method: 'POST', body: JSON.stringify({ token: $('#code').value.trim() })
+    });
+    msg(r.message || 'تم التفعيل.');
+    await load();
+  } catch (e) { msg(e.message); }
+};
+$('#disable').onclick = async () => {
+  try {
+    const r = await request('/api/admin/2fa/disable', {
+      method: 'POST', body: JSON.stringify({ token: $('#disableCode').value.trim() })
+    });
+    msg(r.message || 'تم التعطيل.');
+    $('#disableCode').value = '';
+    await load();
+  } catch (e) { msg(e.message); }
+};
+load().catch(e => msg(e.message));
+
+const bmsg = t => { $('#bmsg').textContent = t; };
+const backupInfo = r => {
+  const mirrors = (r.mirrors || []).map(m => m.error ? `${m.dir}: ${m.error}` : m.dir).join(' | ');
+  const verify = r.verify ? (r.verify.ok ? 'سليمة' : 'فشل الفحص') : '';
+  return [r.at ? `آخر نسخة ${r.at}` : 'لا توجد نسخة بعد', r.file, mirrors, verify]
+    .filter(Boolean).join(' — ');
+};
+async function loadBackup() {
+  try { $('#bstate').textContent = backupInfo(await request('/api/admin/backup')); }
+  catch (e) { $('#bstate').textContent = 'تعذر قراءة الحالة'; }
+}
+$('#bnow').onclick = async () => {
+  try {
+    $('#bnow').disabled = true;
+    bmsg('جارٍ إنشاء النسخة…');
+    const r = await request('/api/admin/backup', { method: 'POST', body: '{}' });
+    bmsg(backupInfo(r));
+    $('#bstate').textContent = backupInfo(r);
+  } catch (e) { bmsg(e.message); }
+  finally { $('#bnow').disabled = false; }
+};
+loadBackup();
+</script>
+</body>
+</html>

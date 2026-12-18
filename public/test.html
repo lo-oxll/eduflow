@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EduFlow - Server Test</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            color: #333;
+        }
+        h1 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+        .status {
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+            font-weight: bold;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        .button {
+            display: inline-block;
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+            margin: 5px;
+            transition: background 0.3s;
+        }
+        .button:hover {
+            background: #5568d3;
+        }
+        code {
+            background: #f4f4f4;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        ul {
+            list-style: none;
+            padding-left: 20px;
+        }
+        li:before {
+            content: "✓ ";
+            color: #28a745;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎓 EduFlow Server Test</h1>
+        
+        <div id="status" class="status info">
+            Checking server status...
+        </div>
+        
+        <h2>Server Information</h2>
+        <ul>
+            <li>Server URL: <code id="serverUrl"></code></li>
+            <li>Protocol: <code id="protocol"></code></li>
+            <li>Port: <code id="port"></code></li>
+            <li>Hostname: <code id="hostname"></code></li>
+        </ul>
+        
+        <h2>Quick Links</h2>
+        <p>
+            <a href="/" class="button">🏠 Home</a>
+            <a href="/admin-dashboard.html" class="button">👨‍💼 Admin Dashboard</a>
+            <a href="/school-dashboard.html" class="button">🏫 School Dashboard</a>
+            <a href="/teacher-portal.html" class="button">👨‍🏫 Teacher Portal</a>
+            <a href="/student-portal.html" class="button">🎓 Student Portal</a>
+        </p>
+        
+        <h2>API Endpoints</h2>
+        <p>
+            <a href="/api/health" class="button" target="_blank">🔍 Health Check</a>
+            <a href="/api/auth/login" class="button" target="_blank">🔐 Login API</a>
+        </p>
+        
+        <div id="details"></div>
+    </div>
+    
+    <script>
+        // Display current connection info
+        document.getElementById('serverUrl').textContent = window.location.href;
+        document.getElementById('protocol').textContent = window.location.protocol;
+        document.getElementById('port').textContent = window.location.port || (window.location.protocol === 'https:' ? '443' : '80');
+        document.getElementById('hostname').textContent = window.location.hostname;
+        
+        // Test server connectivity
+        fetch('/api/health')
+            .then(response => {
+                if (response.ok) {
+                    return response.json();
+                }
+                throw new Error('Server responded with error');
+            })
+            .then(data => {
+                const statusDiv = document.getElementById('status');
+                statusDiv.className = 'status success';
+                statusDiv.innerHTML = `
+                    ✅ Server is running correctly!<br>
+                    <small>Response: ${JSON.stringify(data)}</small>
+                `;
+                
+                document.getElementById('details').innerHTML = `
+                    <h3>Connection Details</h3>
+                    <p>Your connection to the EduFlow server is working perfectly. You can now use any of the links above to access different parts of the application.</p>
+                `;
+            })
+            .catch(error => {
+                const statusDiv = document.getElementById('status');
+                statusDiv.className = 'status error';
+                statusDiv.innerHTML = `
+                    ⚠️ Unable to connect to server<br>
+                    <small>Error: ${error.message}</small>
+                `;
+                
+                document.getElementById('details').innerHTML = `
+                    <h3>Troubleshooting</h3>
+                    <ol>
+                        <li>Make sure the Flask server is running</li>
+                        <li>Check that you're accessing via <code>http://localhost:8000</code></li>
+                        <li>Don't open this file directly from your file system</li>
+                        <li>See <code>ACCESS_GUIDE.md</code> for more help</li>
+                    </ol>
+                `;
+            });
+    </script>
+</body>
+</html>

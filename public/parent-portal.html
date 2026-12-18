@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>بوابة أولياء الأمور - EduFlow</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/unified-design-system.css">
+  <style>
+    body { font-family: 'Cairo', sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
+    label { display:block; margin-top:0.75rem; }
+    input { width:100%; padding:0.65rem; }
+    .hidden { display:none; }
+    table { width:100%; border-collapse: collapse; margin-top:1rem; }
+    th, td { border-bottom: 1px solid #ddd; padding: 0.5rem; text-align: right; }
+  </style>
+</head>
+<body>
+  <p><a href="/">← العودة</a></p>
+  <h1>بوابة أولياء الأمور</h1>
+  <section id="loginSection">
+    <form id="loginForm">
+      <label>البريد<input type="email" id="email" required></label>
+      <label>كلمة المرور<input type="password" id="password" required></label>
+      <button type="submit" style="margin-top:1rem;width:100%;padding:0.75rem;">دخول</button>
+      <p id="loginMsg"></p>
+    </form>
+  </section>
+  <section id="dashSection" class="hidden">
+    <p id="welcome"></p>
+    <button id="logoutBtn">خروج</button>
+    <h2>الأبناء</h2>
+    <div id="children"></div>
+    <h2>الدرجات</h2>
+    <div id="grades"></div>
+  </section>
+  <script>
+    const tokenKey = 'parent_token';
+    function authHeaders() {
+      return { 'Authorization': 'Bearer ' + localStorage.getItem(tokenKey), 'Content-Type': 'application/json' };
+    }
+    async function loadChildren() {
+      const res = await fetch('/api/parent/children', { headers: authHeaders() });
+      const data = await res.json();
+      const box = document.getElementById('children');
+      if (!data.children || !data.children.length) {
+        box.textContent = 'لا يوجد أبناء مرتبطون.';
+        return;
+      }
+      box.innerHTML = data.children.map(c =>
+        `<button data-id="${c.id}">${c.full_name} (${c.student_code}) - ${c.grade}</button>`
+      ).join(' ');
+      box.querySelectorAll('button').forEach(btn => btn.onclick = () => loadGrades(btn.dataset.id));
+    }
+    async function loadGrades(studentId) {
+      const res = await fetch(`/api/parent/children/${studentId}/grades`, { headers: authHeaders() });
+      const data = await res.json();
+      const rows = (data.grades || []).map(g =>
+        `<tr><td>${g.subject_name || g.subject_id || '-'}</td><td>${g.score ?? g.grade ?? '-'}</td></tr>`
+      ).join('');
+      document.getElementById('grades').innerHTML = `<table><thead><tr><th>المادة</th><th>الدرجة</th></tr></thead><tbody>${rows || '<tr><td colspan=2>لا درجات</td></tr>'}</tbody></table>`;
+    }
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/parent/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('email').value,
+          password: document.getElementById('password').value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById('loginMsg').textContent = data.error_ar || data.error || 'فشل الدخول';
+        return;
+      }
+      localStorage.setItem(tokenKey, data.token);
+      document.getElementById('loginSection').classList.add('hidden');
+      document.getElementById('dashSection').classList.remove('hidden');
+      document.getElementById('welcome').textContent = 'مرحباً ' + (data.parent.full_name || '');
+      loadChildren();
+    });
+    document.getElementById('logoutBtn').onclick = () => {
+      localStorage.removeItem(tokenKey);
+      location.reload();
+    };
+    if (localStorage.getItem(tokenKey)) {
+      document.getElementById('loginSection').classList.add('hidden');
+      document.getElementById('dashSection').classList.remove('hidden');
+      loadChildren();
+    }
+  </script>
+</body>
+</html>

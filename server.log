@@ -1,0 +1,599 @@
+ * Serving Flask app 'app_demo'
+ * Debug mode: off
+WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5000
+ * Running on http://192.168.1.196:5000
+Press CTRL+C to quit
+127.0.0.1 - - [18/Nov/2026 21:42:17] "GET /nfc/login HTTP/1.1" 200 -
+127.0.0.1 - - [18/Nov/2026 21:42:18] "GET / HTTP/1.1" 302 -
+127.0.0.1 - - [18/Nov/2026 21:42:18] "GET /nfc/api/students HTTP/1.1" 401 -
+127.0.0.1 - - [18/Nov/2026 21:43:23] "GET /nfc/login HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:44:33] "GET /nfc/ HTTP/1.1" 302 -
+192.168.1.196 - - [18/Nov/2026 21:44:33] "GET /nfc/login?next=/nfc/ HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:44:34] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:44:37] "GET /favicon.ico HTTP/1.1" 404 -
+192.168.1.196 - - [18/Nov/2026 21:44:53] "POST /nfc/login?next=/nfc/ HTTP/1.1" 302 -
+192.168.1.196 - - [18/Nov/2026 21:44:53] "GET /nfc/ HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:44:53] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:44:53] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:44:53] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:44:53] "GET /nfc/api/readers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:44:53] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:44:56] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:44:56] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:44:59] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:44:59] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:02] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:02] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:03] "GET /nfc/api/events HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:05] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:05] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:06] "GET /nfc/attendance HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:06] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:45:06] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:45:06] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:06] "GET /nfc/api/readers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:07] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:09] "GET /nfc/attendance HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:09] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:45:09] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:45:09] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:09] "GET /nfc/api/readers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:09] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:11] "GET /nfc/schedule HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:11] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:45:11] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:45:11] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:11] "GET /nfc/api/schedule HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:11] "GET /nfc/api/teachers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:14] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:16] "GET /nfc/api/events HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:17] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:19] "GET /nfc/api/events HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:20] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:23] "POST /nfc/api/schedule HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:23] "GET /nfc/api/schedule HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:23] "GET /nfc/api/teachers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:23] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:26] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:29] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:32] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:35] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:35] "GET /nfc/rooms HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:35] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:45:35] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:45:36] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:36] "GET /nfc/api/readers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:36] "GET /nfc/api/classes HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:37] "GET /nfc/cards HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:37] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:45:37] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:45:37] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:37] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:37] "GET /nfc/api/students HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:40] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:41] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:43] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:45] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:45] "GET /nfc/reports HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:45] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:45:45] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:45:45] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:45] "GET /nfc/api/readers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:45] "GET /nfc/api/report/sessions?from=2026-11-01&to=2026-11-18 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:45] "GET /nfc/api/alerts HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:45] "GET /nfc/api/subjects HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:46] "GET /nfc/api/report/reader?reader_key=&from=2026-11-18&to=2026-11-18 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:47] "GET /nfc/api/events HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:48] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:51] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:54] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:45:57] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:00] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:03] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:06] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:09] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:12] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:15] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:18] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:21] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:24] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:27] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:30] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:32] "GET /nfc/attendance HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:32] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:46:32] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:46:32] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:32] "GET /nfc/api/readers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:33] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:35] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:35] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:36] "GET /nfc/api/events HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:36] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:37] "GET /favicon.ico HTTP/1.1" 404 -
+192.168.1.196 - - [18/Nov/2026 21:46:38] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:38] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:38] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:41] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:41] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:42] "GET /nfc/cards HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:42] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:46:42] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:46:42] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:43] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:43] "GET /nfc/api/students HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:44] "GET /nfc/teachers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:44] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:46:44] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:46:44] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:44] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:44] "GET /nfc/api/teachers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:44] "GET /nfc/api/subjects HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:47] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:50] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:50] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:52] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:52] "GET /nfc/api/events HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:53] "GET /nfc/api/events HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:53] "GET /nfc/api/lookup/044308A0780000 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:53] "GET /favicon.ico HTTP/1.1" 404 -
+192.168.1.196 - - [18/Nov/2026 21:46:53] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:56] "POST /nfc/api/teachers/link HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:56] "GET /nfc/api/subjects HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:56] "GET /nfc/api/teachers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:56] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:56] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:46:59] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:00] "GET /nfc/teachers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:00] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:47:00] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:47:00] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:00] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:00] "GET /nfc/api/subjects HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:00] "GET /nfc/api/teachers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:03] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:04] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:08] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:08] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:09] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:10] "GET /nfc/api/events HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:12] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:12] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:15] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:16] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:18] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:20] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:21] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:24] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:24] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:27] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:28] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:30] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:32] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:33] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:36] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:36] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:39] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:40] "POST /nfc/api/teachers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:40] "GET /nfc/api/subjects HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:40] "GET /nfc/api/teachers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:40] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:42] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:47] "GET /nfc/api/lookup/044308A0780000 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:47] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:47] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:47] "GET /favicon.ico HTTP/1.1" 404 -
+192.168.1.196 - - [18/Nov/2026 21:47:48] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:48] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:50] "GET /nfc/api/lookup/044308A0780000 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:51] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:52] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:52] "GET /nfc/api/lookup/044308A0780000 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:53] "POST /nfc/api/teachers/link HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:53] "GET /nfc/api/subjects HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:53] "GET /nfc/api/teachers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:54] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:56] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:56] "GET /nfc/api/lookup/044308A0780000 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:57] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:47:59] "GET /nfc/api/lookup/044308A0780000 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:00] "POST /nfc/api/enroll/hold HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:00] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:01] "GET /nfc/attendance HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:01] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:48:01] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:48:01] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:02] "GET /nfc/api/readers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:02] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:03] "GET /nfc/api/events HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:03] "GET /favicon.ico HTTP/1.1" 404 -
+192.168.1.196 - - [18/Nov/2026 21:48:04] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:04] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:07] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:07] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:10] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:10] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:12] "GET /nfc/logout HTTP/1.1" 302 -
+192.168.1.196 - - [18/Nov/2026 21:48:12] "GET /nfc/login HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:12] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:48:30] "POST /nfc/login HTTP/1.1" 302 -
+192.168.1.196 - - [18/Nov/2026 21:48:30] "GET /nfc/ HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:30] "GET /nfc/nfc-static/nfc.css HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:48:30] "GET /nfc/nfc-static/nfc.js HTTP/1.1" 304 -
+192.168.1.196 - - [18/Nov/2026 21:48:30] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:30] "GET /nfc/api/readers HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:31] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:33] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:33] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:34] "GET /nfc/api/events HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:34] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:34] "GET /favicon.ico HTTP/1.1" 404 -
+192.168.1.196 - - [18/Nov/2026 21:48:36] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:36] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:39] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:39] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:42] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:42] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:45] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:45] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:48] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:48] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:48] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:51] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:51] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:52] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:54] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:54] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:57] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:57] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:48:57] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:00] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:00] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:01] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:03] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:03] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:06] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:06] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:09] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:09] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:12] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:12] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:15] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:15] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:18] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:18] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:21] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:21] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:24] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:24] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:27] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:27] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:29] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:30] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:30] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:33] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:33] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:36] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:36] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:39] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:39] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:42] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:42] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:45] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:45] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:48] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:48] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:48] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:51] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:51] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:54] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:54] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:57] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:49:57] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:00] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:00] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:03] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:03] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:06] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:06] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:09] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:09] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:12] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:12] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:15] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:15] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:18] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:18] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:21] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:21] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:24] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:24] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:27] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:27] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:30] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:30] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:33] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:33] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:36] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:36] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:39] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:39] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:42] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:42] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:45] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:45] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:48] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:48] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:51] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:51] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:54] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:54] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:57] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:50:57] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:00] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:00] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:03] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:03] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:06] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:06] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:09] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:09] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:12] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:12] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:15] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:15] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:18] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:18] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:21] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:21] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:24] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:24] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:27] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:27] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:30] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:30] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:33] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:33] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:36] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:51:36] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:52:34] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:52:34] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:53:34] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:53:34] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:54:34] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:54:34] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:55:34] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:55:34] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:56:34] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:56:34] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:57:34] "GET /nfc/api/status HTTP/1.1" 200 -
+192.168.1.196 - - [18/Nov/2026 21:57:34] "GET /nfc/api/session/current?reader_key=GHI%20NC001%200 HTTP/1.1" 200 -
+2026-11-18 21:58:15,589 INFO nfc: starting waitress on 0.0.0.0:5000 threads=8
+2026-11-18 21:58:15,604 INFO waitress: Serving on http://0.0.0.0:5000
+2026-11-18 21:59:33,081 INFO nfc: starting waitress on 0.0.0.0:5000 threads=8
+2026-11-18 21:59:33,145 INFO waitress: Serving on http://0.0.0.0:5000
+2026-11-18 22:00:39,413 INFO nfc: starting waitress on 0.0.0.0:5000 threads=8
+2026-11-18 22:00:39,433 INFO waitress: Serving on http://0.0.0.0:5000
+2026-11-18 22:09:23,941 INFO nfc: starting waitress on 0.0.0.0:5000 threads=8
+2026-11-18 22:09:23,962 INFO waitress: Serving on http://0.0.0.0:5000
+2026-11-18 22:10:06,688 INFO nfc: starting waitress on 0.0.0.0:5000 threads=8
+2026-11-18 22:10:06,708 INFO waitress: Serving on http://0.0.0.0:5000
+2026-11-18 22:12:07,781 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:12:12,575 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:12:52,079 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:13:47,682 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:15:03,916 INFO nfc: starting waitress on 0.0.0.0:5000 threads=8
+2026-11-18 22:15:03,935 INFO waitress: Serving on http://0.0.0.0:5000
+2026-11-18 22:15:24,941 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:17:44,675 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:17:47,151 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:19:05,639 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:19:15,525 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:19:28,050 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:25:01,881 INFO nfc: starting waitress on 0.0.0.0:5000 threads=8
+2026-11-18 22:25:01,902 INFO waitress: Serving on http://0.0.0.0:5000
+2026-11-18 22:26:48,005 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:29:54,537 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:29:57,055 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:29:58,143 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:31:37,994 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:32:33,491 WARNING waitress.queue: Task queue depth is 1
+2026-11-18 22:32:33,501 WARNING waitress.queue: Task queue depth is 2
+2026-11-18 22:32:34,170 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:32:36,521 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:32:44,651 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:32:47,990 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:32:50,117 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:36:14,247 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:39:43,030 INFO nfc: starting waitress on 0.0.0.0:5000 threads=8
+2026-11-18 22:39:43,049 INFO waitress: Serving on http://0.0.0.0:5000
+2026-11-18 22:41:04,840 INFO nfc: starting waitress on 0.0.0.0:5000 threads=8
+2026-11-18 22:41:04,861 INFO waitress: Serving on http://0.0.0.0:5000
+2026-11-18 22:41:24,852 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:42:04,682 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 22:43:53,581 INFO nfc: starting waitress on 0.0.0.0:5000 threads=8
+2026-11-18 22:43:53,603 INFO waitress: Serving on http://0.0.0.0:5000
+2026-11-18 22:45:05,733 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:01:52,534 INFO nfc: starting waitress on 0.0.0.0:5000 threads=8
+2026-11-18 23:01:52,575 INFO nfc: VACUUM completed
+2026-11-18 23:01:52,596 INFO waitress: Serving on http://0.0.0.0:5000
+2026-11-18 23:07:39,937 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:07:41,967 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:07:41,969 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:13:11,779 INFO nfc: starting waitress on 0.0.0.0:5000 threads=8
+2026-11-18 23:13:11,802 INFO waitress: Serving on http://0.0.0.0:5000
+2026-11-18 23:14:11,299 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:16:04,429 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:18:08,640 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:18:14,794 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:18:55,282 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:18:58,904 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:19:01,371 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:19:31,442 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:19:33,351 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:19:36,279 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-18 23:46:19,749 INFO nfc: VACUUM completed
+2026-11-18 23:46:19,962 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-18 23:46:19,979 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-18 23:54:51,418 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-19 00:12:01,712 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-19 00:12:01,724 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-19 00:12:38,515 ERROR server: Unhandled exception
+Traceback (most recent call last):
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\flask\app.py", line 867, in full_dispatch_request
+    rv = self.dispatch_request()
+         ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\flask\app.py", line 841, in dispatch_request
+    self.raise_routing_exception(req)
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\flask\app.py", line 450, in raise_routing_exception
+    raise request.routing_exception  # type: ignore
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\flask\ctx.py", line 353, in match_request
+    result = self.url_adapter.match(return_rule=True)  # type: ignore
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\werkzeug\routing\map.py", line 619, in match
+    raise MethodNotAllowed(valid_methods=list(e.have_match_for)) from None
+werkzeug.exceptions.MethodNotAllowed: 405 Method Not Allowed: The method is not allowed for the requested URL.
+2026-11-19 00:12:39,045 ERROR server: Unhandled exception
+Traceback (most recent call last):
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\flask\app.py", line 867, in full_dispatch_request
+    rv = self.dispatch_request()
+         ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\flask\app.py", line 841, in dispatch_request
+    self.raise_routing_exception(req)
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\flask\app.py", line 450, in raise_routing_exception
+    raise request.routing_exception  # type: ignore
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\flask\ctx.py", line 353, in match_request
+    result = self.url_adapter.match(return_rule=True)  # type: ignore
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\werkzeug\routing\map.py", line 619, in match
+    raise MethodNotAllowed(valid_methods=list(e.have_match_for)) from None
+werkzeug.exceptions.MethodNotAllowed: 405 Method Not Allowed: The method is not allowed for the requested URL.
+2026-11-19 00:20:09,008 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-19 00:20:53,207 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-19 00:20:53,221 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-19 00:40:48,474 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-19 00:40:48,489 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-19 00:42:18,233 INFO eduflow.backup: eduflow backup school_20261119_004218.db -> C:\Users\Milano\Desktop\حضور\eduflow_backups mirrors=['D:\\nfc_backups', 'D:\\كلود\\OneDrive\\NFC Backups'] ok=True
+2026-11-19 00:47:51,156 ERROR server: Unhandled exception
+Traceback (most recent call last):
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\flask\app.py", line 867, in full_dispatch_request
+    rv = self.dispatch_request()
+         ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\flask\app.py", line 852, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\Desktop\حضور\core\routes\commercial.py", line 38, in decorated
+    return f(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\Desktop\حضور\core\routes\commercial.py", line 151, in admin_2fa_setup
+    qr = TwoFactorAuth.generate_qr_code(secret, username, issuer)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\Desktop\حضور\core\security.py", line 613, in generate_qr_code
+    provisioning_uri = totp.provisioning_uri(username, issuer=issuer)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: TOTP.provisioning_uri() got an unexpected keyword argument 'issuer'
+2026-11-19 00:51:18,343 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-19 00:51:18,353 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-19 00:51:56,140 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-19 00:51:56,155 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-19 00:52:45,112 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-19 00:52:45,127 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-19 00:53:50,200 ERROR server: Unhandled exception
+Traceback (most recent call last):
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\flask\app.py", line 867, in full_dispatch_request
+    rv = self.dispatch_request()
+         ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\flask\app.py", line 852, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\Desktop\حضور\core\routes\commercial.py", line 60, in decorated
+    return f(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\Desktop\حضور\core\routes\commercial.py", line 173, in admin_2fa_setup
+    qr = TwoFactorAuth.generate_qr_code(secret, username, issuer)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\Desktop\حضور\core\security.py", line 619, in generate_qr_code
+    img = qr.make_image(fill_color="black", back_color="white")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\qrcode\main.py", line 364, in make_image
+    from qrcode.image.pil import Image, PilImage
+  File "C:\Users\Milano\AppData\Local\Programs\Python\Python311\Lib\site-packages\qrcode\image\pil.py", line 2, in <module>
+    from PIL import Image, ImageDraw
+ModuleNotFoundError: No module named 'PIL'
+2026-11-19 00:54:14,868 INFO eduflow.backup: eduflow backup school_20261119_005414.db -> C:\Users\Milano\Desktop\حضور\eduflow_backups mirrors=['D:\\nfc_backups', 'D:\\كلود\\OneDrive\\NFC Backups'] ok=True
+2026-11-19 00:57:20,779 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-19 00:57:20,792 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-19 00:58:50,584 INFO eduflow.backup: eduflow backup school_20261119_005850.db -> C:\Users\Milano\Desktop\حضور\eduflow_backups mirrors=['D:\\nfc_backups', 'D:\\كلود\\OneDrive\\NFC Backups'] ok=True
+2026-11-19 01:00:19,018 INFO eduflow.backup: eduflow backup school_20261119_010018.db -> C:\Users\Milano\Desktop\حضور\eduflow_backups mirrors=['D:\\nfc_backups', 'D:\\كلود\\OneDrive\\NFC Backups'] ok=True
+2026-11-19 01:05:27,660 INFO eduflow.backup: eduflow backup school_20261119_010527.db -> C:\Users\Milano\Desktop\حضور\eduflow_backups mirrors=['D:\\nfc_backups', 'D:\\كلود\\OneDrive\\NFC Backups'] ok=True
+2026-11-19 01:07:18,141 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-19 01:08:31,993 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-22 22:03:37,554 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-22 22:03:37,569 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-22 22:05:11,382 INFO eduflow.backup: eduflow backup school_20261122_220511.db -> C:\Users\Milano\Desktop\حضور\eduflow_backups mirrors=['D:\\nfc_backups', 'D:\\كلود\\OneDrive\\NFC Backups'] ok=True
+2026-11-22 23:36:32,790 INFO eduflow.backup: eduflow backup school_20261122_233632.db -> C:\Users\Milano\Desktop\حضور\eduflow_backups mirrors=['D:\\nfc_backups', 'D:\\كلود\\OneDrive\\NFC Backups'] ok=True
+2026-11-22 23:37:14,730 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-22 23:37:28,334 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-22 23:37:31,916 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-22 23:37:57,526 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-22 23:38:03,755 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-22 23:39:09,611 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:07:34,529 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-23 00:07:34,588 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-23 00:09:04,217 INFO eduflow.backup: eduflow backup school_20261123_000904.db -> C:\Users\Milano\Desktop\حضور\eduflow_backups mirrors=['D:\\nfc_backups', 'D:\\كلود\\OneDrive\\NFC Backups'] ok=True
+2026-11-23 00:13:53,047 INFO nfc: sync eduflow: students +0/31، teachers +0/17، subjects +0، homerooms +0، links +0
+2026-11-23 00:13:53,212 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-23 00:13:53,220 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-23 00:15:01,371 INFO nfc: sync eduflow: students +0/31، teachers +0/17، subjects +0، homerooms +0، links +0
+2026-11-23 00:15:01,547 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-23 00:15:01,564 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-23 00:16:31,299 INFO eduflow.backup: eduflow backup school_20261123_001631.db -> C:\Users\Milano\Desktop\حضور\eduflow_backups mirrors=['D:\\nfc_backups', 'D:\\كلود\\OneDrive\\NFC Backups'] ok=True
+2026-11-23 00:20:29,561 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:23:05,159 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:24:17,115 WARNING waitress.queue: Task queue depth is 1
+2026-11-23 00:24:25,351 WARNING waitress.queue: Task queue depth is 1
+2026-11-23 00:24:26,115 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:24:28,228 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:24:29,931 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:24:34,043 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:24:36,049 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:24:58,124 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:25:31,798 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:25:32,094 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:25:36,510 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:25:40,521 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:26:17,504 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:26:22,537 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:36:50,428 INFO nfc: sync eduflow: students +0/31، teachers +0/17، subjects +0، homerooms +0، links +0
+2026-11-23 00:36:50,613 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-23 00:36:50,632 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-23 00:38:20,368 INFO eduflow.backup: eduflow backup school_20261123_003820.db -> C:\Users\Milano\Desktop\حضور\eduflow_backups mirrors=['D:\\nfc_backups', 'D:\\كلود\\OneDrive\\NFC Backups'] ok=True
+2026-11-23 00:42:31,615 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:42:52,916 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:42:56,586 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:43:02,605 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:43:53,836 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:48:39,253 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:48:41,676 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:50:07,931 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:50:11,325 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:50:56,728 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:51:04,818 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:51:50,630 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:54:45,714 INFO nfc: sync eduflow: students +0/31، teachers +0/17، subjects +0، homerooms +0، links +0
+2026-11-23 00:54:45,898 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-23 00:54:45,914 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-23 00:55:19,096 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 00:56:15,630 INFO eduflow.backup: eduflow backup school_20261123_005615.db -> C:\Users\Milano\Desktop\حضور\eduflow_backups mirrors=['D:\\nfc_backups', 'D:\\كلود\\OneDrive\\NFC Backups'] ok=True
+2026-11-23 00:59:21,166 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 01:06:24,259 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 01:06:29,743 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 01:06:42,620 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 01:17:04,143 INFO waitress: Client disconnected while serving /nfc/api/events
+2026-11-23 15:17:46,324 INFO nfc: sync eduflow: students +0/31، teachers +0/17، subjects +0، homerooms +0، links +0
+2026-11-23 15:17:46,398 INFO nfc: starting merged server on 0.0.0.0:8000 threads=8
+2026-11-23 15:17:46,398 INFO waitress: Serving on http://0.0.0.0:8000
+2026-11-23 15:19:16,324 INFO eduflow.backup: eduflow backup school_20261123_151916.db -> C:\Users\Milano\Desktop\حضور\eduflow_backups mirrors=['D:\\nfc_backups', 'D:\\كلود\\OneDrive\\NFC Backups'] ok=True
