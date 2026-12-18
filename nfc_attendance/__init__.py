@@ -81,6 +81,8 @@ def q(sql, **p):
 def init_db(url):
     global _engine
     url = url.replace("postgres://", "postgresql://", 1)
+    # SQLAlchemy 2.1 غيّر المشغّل الافتراضي إلى psycopg (v3)؛ المشروع يثبّت psycopg2 فقط.
+    url = url.replace("postgresql://", "postgresql+psycopg2://", 1)
     opts = dict(future=True, pool_pre_ping=True)
     if not url.startswith("sqlite"):
         # Supabase poolers cap client connections: keep this pool small and alive.
