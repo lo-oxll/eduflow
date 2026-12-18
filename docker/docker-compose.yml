@@ -1,0 +1,224 @@
+version: '3.8'
+
+services:
+  # Databases
+  postgres:
+    image: postgres:15-alpine
+    container_name: eduflo-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: ${POSTGRES_DATABASE:-school_db}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - eduflo-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      timeout: 20s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: eduflo-redis
+    command: redis-server --requirepass ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - eduflo-network
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $${REDIS_PASSWORD} ping | grep -q PONG"]
+      timeout: 5s
+      retries: 5
+
+  # Service 1: EduFlow API (Flask)
+  eduflo-api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.eduflow-api
+    container_name: eduflo-api
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DATABASE:-school_db}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}@redis:6379
+      SERVICE_TOKEN: ${EDUFLO_API_TOKEN:?EDUFLO_API_TOKEN must be set}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
+      NODE_ENV: ${NODE_ENV:-development}
+      # nginx sits in front of the API inside this network
+      TRUST_PROXY: "1"
+      # Set to "true" once every portal account has a password
+      REQUIRE_PORTAL_PASSWORDS: ${REQUIRE_PORTAL_PASSWORDS:-false}
+      # Create the first admin via scripts/create_admin_user.py instead
+      ALLOW_BOOTSTRAP_ADMIN: ${ALLOW_BOOTSTRAP_ADMIN:-false}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - eduflo-network
+    volumes:
+      - ../uploads:/app/uploads
+    restart: unless-stopped
+
+  # Service 2: AI Models Service (FastAPI)
+  ai-service:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.ai-service
+    container_name: ai-service
+    ports:
+      - "8001:8001"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DATABASE:-school_db}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}@redis:6379
+      MODEL_STORAGE: /app/models
+      EDUFLO_API_URL: http://eduflo-api:8000
+      SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?AI_SERVICE_TOKEN must be set}
+    volumes:
+      - ai_models:/app/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - eduflo-network
+    restart: unless-stopped
+
+  # Service 3: WhatsApp Bot (Node.js)
+  whatsapp-bot:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.whatsapp-bot
+    container_name: whatsapp-bot
+    ports:
+      - "3000:3000"
+    environment:
+      WHATSAPP_SESSION_PATH: /app/session
+      EDUFLO_API_URL: http://eduflo-api:8000
+      SERVICE_TOKEN: ${WHATSAPP_SERVICE_TOKEN:?WHATSAPP_SERVICE_TOKEN must be set}
+      PORT: 3000
+    volumes:
+      - whatsapp_sessions:/app/session
+    depends_on:
+      - eduflo-api
+    networks:
+      - eduflo-network
+    restart: unless-stopped
+
+  # Service 4: Notification Service (Celery Worker)
+  notification-service:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.notification-service
+    container_name: notification-worker
+    environment:
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}@redis:6379/0
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}@redis:6379/0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DATABASE:-school_db}
+      EDUFLO_API_URL: http://eduflo-api:8000
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      TWILIO_SID: ${TWILIO_SID:-}
+      TWILIO_TOKEN: ${TWILIO_TOKEN:-}
+      TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
+      FIREBASE_KEY: ${FIREBASE_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - eduflo-network
+    restart: unless-stopped
+
+  # Service 4b: Celery Beat (Scheduled Tasks)
+  celery-beat:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.notification-service
+    container_name: celery-beat
+    command: celery -A celery_app beat --loglevel=info
+    environment:
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}@redis:6379/0
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}@redis:6379/0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DATABASE:-school_db}
+      EDUFLO_API_URL: http://eduflo-api:8000
+    depends_on:
+      - redis
+    networks:
+      - eduflo-network
+    restart: unless-stopped
+
+  # Service 5: Analytics Service (Python)
+  analytics-service:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.analytics-service
+    container_name: analytics-service
+    ports:
+      - "8002:8002"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DATABASE:-school_db}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}@redis:6379
+      EDUFLO_API_URL: http://eduflo-api:8000
+      SERVICE_TOKEN: ${ANALYTICS_SERVICE_TOKEN:?ANALYTICS_SERVICE_TOKEN must be set}
+    volumes:
+      - analytics_reports:/app/reports
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - eduflo-network
+    restart: unless-stopped
+
+  # API Gateway (Nginx) - HTTPS
+  nginx:
+    image: nginx:alpine
+    container_name: eduflo-gateway
+    ports:
+      - "80:80"   # HTTP (redirects to HTTPS)
+      - "443:443" # HTTPS
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - eduflo-api
+      - ai-service
+      - whatsapp-bot
+      - analytics-service
+    networks:
+      - eduflo-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "https://localhost:443/health"]
+      timeout: 10s
+      retries: 3
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  ai_models:
+    driver: local
+  whatsapp_sessions:
+    driver: local
+  analytics_reports:
+    driver: local
+
+networks:
+  eduflo-network:
+    driver: bridge

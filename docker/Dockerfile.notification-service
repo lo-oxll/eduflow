@@ -1,0 +1,29 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    gcc \
+    default-libmysqlclient-dev \
+    pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy notification service requirements
+COPY services/notification-service/requirements.txt .
+
+# Install Python dependencies including Celery
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy notification service code
+COPY services/notification-service/ .
+
+# Expose port (for Flower monitoring if needed)
+EXPOSE 5555
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+    CMD celery -A celery_app inspect ping || exit 1
+
+# Run Celery worker
+CMD ["celery", "-A", "celery_app", "worker", "--loglevel=info", "--concurrency=2"]
