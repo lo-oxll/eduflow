@@ -6,7 +6,7 @@ services:
     plan: free
     region: frankfurt  # or oregon for better performance
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60
+    startCommand: gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 1 --threads 16 --timeout 120
     healthCheckPath: /health
     autoDeploy: true
     envVars:
@@ -21,6 +21,8 @@ services:
         sync: false  # Set manually in Render dashboard
       - key: JWT_SECRET
         sync: false  # Set manually in Render dashboard
+      - key: NFC_DEVICE_KEY
+        sync: false  # Set manually in Render dashboard (16+ chars, shared with reader_agent)
       - key: RENDER
         value: "true"
       - key: TZ

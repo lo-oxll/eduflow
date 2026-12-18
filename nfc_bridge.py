@@ -11,7 +11,8 @@ import jwt
 from flask import current_app, g, jsonify, redirect, request
 
 COOKIE = "eduflow_token"
-_OPEN = {"/nfc", "/nfc/", "/nfc/attendance", "/nfc/api/status", "/nfc/api/events"}
+_OPEN = {"/nfc", "/nfc/", "/nfc/attendance", "/nfc/api/status", "/nfc/api/events",
+         "/nfc/api/device/scan", "/nfc/api/device/ping"}  # لهما مصادقة بمفتاح الجهاز NFC_DEVICE_KEY
 _TEACHER_PATHS = ("/nfc/my-class", "/nfc/api/my/")
 
 
