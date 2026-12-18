@@ -1572,6 +1572,86 @@ def attend():
     return jsonify(data), code
 
 
+# ------------------------------------------------ مدخل أجهزة القرّاء البعيدة
+# يرسل برنامج reader_agent.py (على الحاسوب المتصل بالقارئ) كل مسحة إلى هنا عبر الإنترنت.
+# المصادقة بمفتاح سري مشترك في متغير البيئة NFC_DEVICE_KEY (يُرسل في ترويسة X-Device-Key).
+_DEVICE_MIN_KEY = 16
+_dev_lock = threading.Lock()
+_dev_fail = {}   # ip -> أوقات المحاولات الفاشلة (حماية من تخمين المفتاح)
+_dev_seen = {}   # scan_id -> وقت المعالجة (يمنع تسجيل المسحة مرتين عند إعادة الإرسال)
+
+
+def _device_guard():
+    """يعيد Response عند الرفض أو None إذا كان المفتاح صحيحاً."""
+    key = (os.getenv("NFC_DEVICE_KEY") or "").strip()
+    if len(key) < _DEVICE_MIN_KEY:
+        return jsonify(error="مدخل الأجهزة غير مفعّل: اضبط NFC_DEVICE_KEY (16 حرفاً فأكثر)"), 503
+    ip = request.remote_addr or ""
+    now = time.time()
+    with _dev_lock:
+        tries = [t for t in _dev_fail.get(ip, []) if now - t < 300]
+        _dev_fail[ip] = tries
+        blocked = len(tries) >= 10
+    if blocked:
+        return jsonify(error="محاولات خاطئة كثيرة، انتظر قليلاً"), 429
+    given = (request.headers.get("X-Device-Key") or "").strip()
+    if not hmac.compare_digest(given.encode("utf-8"), key.encode("utf-8")):
+        with _dev_lock:
+            _dev_fail[ip].append(now)
+        log.warning("مفتاح جهاز خاطئ من %s", ip)
+        return jsonify(error="مفتاح الجهاز غير صحيح"), 401
+    return None
+
+
+@bp.get("/api/device/ping")
+def device_ping():
+    """فحص سريع للمفتاح ولربط القارئ بقاعة (يستعمله البرنامج عند بدئه)."""
+    denied = _device_guard()
+    if denied:
+        return denied
+    rk = (request.args.get("reader_key") or "").strip()
+    room = _room(rk) if rk else None
+    return jsonify(ok=True, reader_key=rk, linked=bool(room),
+                   class_name=(room or {}).get("class_name"))
+
+
+@bp.post("/api/device/scan")
+def device_scan():
+    denied = _device_guard()
+    if denied:
+        return denied
+    d = _json()
+    uid = str(d.get("uid") or "").strip().upper()
+    rk = str(d.get("reader_key") or "").strip()
+    sid = str(d.get("scan_id") or "").strip()[:64]
+    if not (4 <= len(uid) <= 32) or any(c not in "0123456789ABCDEF" for c in uid):
+        return jsonify(error="UID غير صالح"), 400
+    if not rk or len(rk) > 100:
+        return jsonify(error="اسم القارئ مطلوب"), 400
+    now = time.time()
+    try:
+        with _scan_lock:
+            with _dev_lock:
+                for k in [k for k, t in _dev_seen.items() if now - t > 172800]:
+                    _dev_seen.pop(k, None)
+                if sid and sid in _dev_seen:
+                    return jsonify(ok=True, duplicate=True)
+            if time.time() < _enroll_until:   # صفحة ربط البطاقات مفتوحة: لا تُسجَّل مسحات الحضور
+                _log_scan(uid, rk, status="held")
+                reader.publish(uid, rk, None, held=True)
+                data, code = {"status": "held"}, 200
+            else:
+                data, code = _process_scan(uid, rk)
+                reader.publish(uid, rk, data)
+            if sid:
+                with _dev_lock:
+                    _dev_seen[sid] = now
+    except Exception:
+        log.exception("فشل معالجة مسحة جهاز")
+        return jsonify(error="خطأ داخلي أثناء تسجيل المسحة"), 500
+    return jsonify(ok=True, code=code, result=data)
+
+
 # ------------------------------------------------ معالجة المسحات في الخادم
 def _handle_scan(app, e):
     if time.time() < _enroll_until:
