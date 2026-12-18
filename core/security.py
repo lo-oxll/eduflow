@@ -449,24 +449,7 @@ class AuditLogger:
             try:
                 cur = conn.cursor()
                 
-                # Create audit_logs table if it doesn't exist
-                cur.execute("""
-                    CREATE TABLE IF NOT EXISTS audit_logs (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-                        user_id INT,
-                        action VARCHAR(50),
-                        resource_type VARCHAR(50),
-                        resource_id INT,
-                        details JSON,
-                        ip_address VARCHAR(45),
-                        user_agent TEXT,
-                        endpoint VARCHAR(100),
-                        method VARCHAR(10),
-                        severity ENUM('INFO', 'WARNING', 'ERROR', 'CRITICAL') DEFAULT 'INFO',
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                    )
-                """)
+                # audit_logs is created by core.database.create_tables()
                 
                 # Insert batch of logs
                 insert_query = """
@@ -485,7 +468,13 @@ class AuditLogger:
                             entry['timestamp'].replace('Z', '+00:00')
                         )
                 
-                cur.executemany(insert_query, self.log_buffer)
+                rows = []
+                for entry in self.log_buffer:
+                    row = dict(entry)
+                    if not isinstance(row.get('details'), (str, type(None))):
+                        row['details'] = json.dumps(row['details'], default=str)
+                    rows.append(row)
+                cur.executemany(insert_query, rows)
                 conn.commit()
                 
                 print(f"✅ Flushed {len(self.log_buffer)} audit log entries to database")

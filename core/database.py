@@ -7,8 +7,9 @@ import random
 import string
 import bcrypt
 import sqlite3
+import threading
 from dotenv import load_dotenv
-from urllib.parse import urlparse
+from urllib.parse import urlparse, quote_plus
 
 load_dotenv()
 
@@ -47,12 +48,39 @@ POSTGRES_PORT = int(os.getenv('POSTGRES_PORT', 5432))
 SQLITE_PATH = os.getenv('SQLITE_PATH', os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'school.db'))
 
 # Connection pool settings
-DB_POOL_MIN_SIZE = int(os.getenv('DB_POOL_MIN_SIZE', 5))
-DB_POOL_MAX_SIZE = int(os.getenv('DB_POOL_MAX_SIZE', 20))
+# Defaults are small on purpose: Supabase poolers cap client connections.
+DB_POOL_MIN_SIZE = int(os.getenv('DB_POOL_MIN_SIZE', 1))
+DB_POOL_MAX_SIZE = int(os.getenv('DB_POOL_MAX_SIZE', 10))
 DB_POOL_TIMEOUT = int(os.getenv('DB_POOL_TIMEOUT', 30))
 
 _postgresql_pool = None
 _use_sqlite = False
+_pool_lock = threading.Lock()
+
+
+def postgres_configured() -> bool:
+    """True when the operator asked for PostgreSQL (DATABASE_URL or POSTGRES_HOST)."""
+    return bool(DATABASE_URL or os.getenv('POSTGRES_HOST'))
+
+
+def get_sqlalchemy_url():
+    """Connection URL for SQLAlchemy users (the NFC module), or None for SQLite mode."""
+    if DATABASE_URL:
+        return DATABASE_URL
+    if os.getenv('POSTGRES_HOST'):
+        url = (f"postgresql://{quote_plus(POSTGRES_USER)}:{quote_plus(POSTGRES_PASSWORD)}"
+               f"@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DATABASE}")
+        return _normalize_database_url(url)
+    return None
+
+
+# Keep connections alive through NAT/Wi-Fi drops; Supabase closes idle sessions.
+_PG_KEEPALIVES = {
+    'keepalives': 1,
+    'keepalives_idle': 30,
+    'keepalives_interval': 10,
+    'keepalives_count': 5,
+}
 
 # SQLite adapter class to mimic PostgreSQL connection pool interface
 class SQLiteConnectionWrapper:
@@ -81,6 +109,67 @@ class SQLiteConnectionWrapper:
         self.putconn(conn)
 
 
+_INSERT_RE = re.compile(r'^\s*INSERT\s+INTO\s+("?[A-Za-z_][A-Za-z0-9_]*"?)', re.IGNORECASE)
+_RETURNING_RE = re.compile(r'\bRETURNING\b', re.IGNORECASE)
+_PG_DDL_RE = re.compile(r'^\s*(CREATE\s+(UNIQUE\s+)?INDEX|ALTER\s+TABLE)\s', re.IGNORECASE)
+_PG_INDEX_RE = re.compile(r'^(\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+)(?!IF\s+NOT\s+EXISTS)', re.IGNORECASE)
+_PG_ADDCOL_RE = re.compile(r'(\bADD\s+COLUMN\s+)(?!IF\s+NOT\s+EXISTS)', re.IGNORECASE)
+
+
+class _PgCursor:
+    """psycopg2 cursor adapter for the mysql/sqlite-style API server.py uses.
+
+    * ``lastrowid`` is emulated by appending ``RETURNING id`` to INSERTs
+      (psycopg2's own ``lastrowid`` is an OID and is always 0 on PostgreSQL).
+    * CREATE INDEX / ALTER TABLE ADD COLUMN become idempotent and run inside a
+      SAVEPOINT, so one failing schema statement cannot abort the transaction.
+    """
+    def __init__(self, cursor):
+        self._cursor = cursor
+        self.lastrowid = None
+
+    def execute(self, query, params=None):
+        self.lastrowid = None
+        if _PG_DDL_RE.match(query):
+            query = _PG_INDEX_RE.sub(r'\1IF NOT EXISTS ', query, count=1)
+            query = _PG_ADDCOL_RE.sub(r'\1IF NOT EXISTS ', query, count=1)
+            self._cursor.execute('SAVEPOINT eduflow_ddl')
+            try:
+                self._cursor.execute(query, params)
+            except Exception:
+                self._cursor.execute('ROLLBACK TO SAVEPOINT eduflow_ddl')
+                raise
+            finally:
+                try:
+                    self._cursor.execute('RELEASE SAVEPOINT eduflow_ddl')
+                except Exception:
+                    pass
+            return
+
+        wants_id = False
+        m = _INSERT_RE.match(query)
+        if m and not _RETURNING_RE.search(query):
+            query = query.rstrip().rstrip(';') + ' RETURNING id'
+            wants_id = True
+        self._cursor.execute(query, params)
+        if wants_id:
+            row = self._cursor.fetchone()
+            if row is not None:
+                self.lastrowid = row['id'] if isinstance(row, dict) or hasattr(row, 'keys') else row[0]
+
+    def __getattr__(self, name):
+        return getattr(self._cursor, name)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self._cursor.close()
+
+    def __iter__(self):
+        return iter(self._cursor)
+
+
 class _PgConnAdapter:
     """Adapts a psycopg2 connection to the mysql-style API used by server.py
     (conn.cursor(dictionary=True); conn.close() returns it to the pool)."""
@@ -91,8 +180,8 @@ class _PgConnAdapter:
     def cursor(self, dictionary=False):
         if dictionary:
             from psycopg2.extras import RealDictCursor
-            return self._conn.cursor(cursor_factory=RealDictCursor)
-        return self._conn.cursor()
+            return _PgCursor(self._conn.cursor(cursor_factory=RealDictCursor))
+        return _PgCursor(self._conn.cursor())
 
     def commit(self):
         self._conn.commit()
@@ -112,8 +201,29 @@ class _PgPoolFacade:
     def __init__(self, pool):
         self._pool = pool
 
+    def _checkout(self):
+        """Return a live connection; drop ones the server/network already closed."""
+        last_exc = None
+        for _ in range(3):
+            raw = self._pool.getconn()
+            try:
+                if raw.closed:
+                    raise RuntimeError('connection closed')
+                cur = raw.cursor()
+                cur.execute('SELECT 1')
+                cur.close()
+                raw.rollback()
+                return raw
+            except Exception as exc:
+                last_exc = exc
+                try:
+                    self._pool.putconn(raw, close=True)
+                except Exception:
+                    pass
+        raise last_exc
+
     def getconn(self):
-        return _PgConnAdapter(self._pool.getconn(), self._pool)
+        return _PgConnAdapter(self._checkout(), self._pool)
 
     def putconn(self, conn):
         raw = conn._conn if isinstance(conn, _PgConnAdapter) else conn
@@ -214,32 +324,47 @@ class SQLiteCursor:
         return [tuple(row) for row in rows]
 
 def get_postgresql_pool():
-    """Get PostgreSQL connection pool - PRIMARY DATABASE FOR PRODUCTION"""
+    """Get the connection pool: PostgreSQL/Supabase when configured, else SQLite (dev only)."""
     global _postgresql_pool, _use_sqlite
-    
-    # Return existing pool if available
+
     if _postgresql_pool:
         return _postgresql_pool
-    
-    # If already determined to use SQLite, return SQLite wrapper
     if _use_sqlite:
         return SQLiteConnectionWrapper(SQLITE_PATH)
-    
+
+    with _pool_lock:
+        if _postgresql_pool:
+            return _postgresql_pool
+        if _use_sqlite:
+            return SQLiteConnectionWrapper(SQLITE_PATH)
+        return _create_pool_locked()
+
+
+def _create_pool_locked():
+    global _postgresql_pool, _use_sqlite
     try:
         import psycopg2
         from psycopg2 import pool
-        
-        # Use DATABASE_URL if provided
+        from psycopg2.extras import register_default_json, register_default_jsonb
+
+        # Return JSON/JSONB columns as text, exactly like the SQLite backend does;
+        # server.py parses them with json.loads.
+        register_default_json(loads=lambda value: value)
+        register_default_jsonb(loads=lambda value: value)
+
+        if not postgres_configured():
+            raise RuntimeError('DATABASE_URL / POSTGRES_HOST not set')
+
         if DATABASE_URL:
-            print(f"[INFO] Connecting to PostgreSQL via DATABASE_URL...")
-            _postgresql_pool = pool.ThreadedConnectionPool(
+            print("[INFO] Connecting to PostgreSQL via DATABASE_URL...")
+            raw_pool = pool.ThreadedConnectionPool(
                 DB_POOL_MIN_SIZE, DB_POOL_MAX_SIZE,
                 dsn=DATABASE_URL,
-                connect_timeout=DB_POOL_TIMEOUT
+                connect_timeout=DB_POOL_TIMEOUT,
+                **_PG_KEEPALIVES
             )
         else:
-            # Use individual connection parameters
-            print(f"[INFO] Connecting to PostgreSQL via individual parameters...")
+            print("[INFO] Connecting to PostgreSQL via individual parameters...")
             connect_kwargs = {
                 'host': POSTGRES_HOST,
                 'user': POSTGRES_USER,
@@ -247,37 +372,75 @@ def get_postgresql_pool():
                 'database': POSTGRES_DATABASE,
                 'port': POSTGRES_PORT,
                 'connect_timeout': DB_POOL_TIMEOUT,
+                **_PG_KEEPALIVES,
             }
             if 'supabase.co' in POSTGRES_HOST.lower() or 'supabase.com' in POSTGRES_HOST.lower():
                 connect_kwargs['sslmode'] = 'require'
-            _postgresql_pool = pool.ThreadedConnectionPool(
+            raw_pool = pool.ThreadedConnectionPool(
                 DB_POOL_MIN_SIZE, DB_POOL_MAX_SIZE, **connect_kwargs
             )
-        
-        # Test the connection
-        conn = _postgresql_pool.getconn()
+
+        conn = raw_pool.getconn()
         cursor = conn.cursor()
         cursor.execute("SELECT version();")
         db_version = cursor.fetchone()[0]
         cursor.close()
-        _postgresql_pool.putconn(conn)
-        
-        print(f"[OK] Using PostgreSQL database: {POSTGRES_DATABASE}")
+        conn.rollback()
+        raw_pool.putconn(conn)
+
+        print(f"[OK] Using PostgreSQL database: {get_database_info_target()}")
         print(f"[OK] PostgreSQL version: {db_version[:50]}...")
-        _postgresql_pool = _PgPoolFacade(_postgresql_pool)
+        _postgresql_pool = _PgPoolFacade(raw_pool)
         return _postgresql_pool
-        
+
     except Exception as e:
-        if _is_production():
+        # Never fall back silently when PostgreSQL was requested: a local SQLite
+        # file would hold data that other devices cannot see.
+        allow_fallback = os.getenv('ALLOW_SQLITE_FALLBACK', '').lower() in ('1', 'true', 'yes')
+        if _is_production() or (postgres_configured() and not allow_fallback):
             raise RuntimeError(
-                'PostgreSQL is required in production but the connection failed: '
-                f'{e}. Check DATABASE_URL / POSTGRES_* and SSL settings.'
+                'PostgreSQL/Supabase connection failed: '
+                f'{e}. Check DATABASE_URL (use the Supabase pooler URL), the password and network. '
+                'Set ALLOW_SQLITE_FALLBACK=1 only for offline local development.'
             ) from e
-        print(f"[WARN] PostgreSQL connection failed: {e}")
-        print(f"[WARN] Falling back to SQLite for local development: {SQLITE_PATH}")
-        print(f"[CRITICAL] PostgreSQL is REQUIRED for production deployment!")
+        print(f"[WARN] PostgreSQL not used ({e}); using local SQLite: {SQLITE_PATH}")
         _use_sqlite = True
         return SQLiteConnectionWrapper(SQLITE_PATH)
+
+
+def get_database_info_target():
+    if DATABASE_URL:
+        parsed = urlparse(DATABASE_URL)
+        return f"{parsed.hostname}:{parsed.port or 5432}/{(parsed.path or '/').lstrip('/') or POSTGRES_DATABASE}"
+    return f"{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DATABASE}"
+
+
+def enable_rls_on_public_tables():
+    """Supabase exposes every public table through its REST API. Enabling RLS with
+    no policies blocks that path (the app connects as the table owner, which
+    bypasses RLS). No-op on SQLite."""
+    if get_database_dialect() != 'postgresql':
+        return
+    pool = get_postgresql_pool()
+    conn = pool.getconn()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity")
+        names = [r[0] for r in cur.fetchall()]
+        for name in names:
+            cur.execute('ALTER TABLE public."%s" ENABLE ROW LEVEL SECURITY' % name.replace('"', '""'))
+        conn.commit()
+        if names:
+            print(f"[OK] Row Level Security enabled on {len(names)} table(s)")
+    except Exception as exc:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        print(f"[WARN] Could not enable Row Level Security: {exc}")
+    finally:
+        pool.putconn(conn)
+
 
 def _sqlite_ensure_legacy_columns(conn):
     """Backfill legacy SQLite schemas created before newer auth columns existed."""
@@ -359,13 +522,7 @@ def group_concat_sql(expression, separator=','):
 def get_database_info():
     dialect = get_database_dialect()
     if dialect == 'postgresql':
-        host, port, database = POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DATABASE
-        if DATABASE_URL:
-            parsed = urlparse(DATABASE_URL)
-            host = parsed.hostname or host
-            port = parsed.port or port
-            database = (parsed.path or '/').lstrip('/') or database
-        target = f"{host}:{port}/{database}"
+        target = get_database_info_target()
     else:
         target = SQLITE_PATH
     return {'dialect': dialect, 'target': target, 'production_ready': dialect == 'postgresql'}
@@ -467,22 +624,6 @@ def create_tables():
           UNIQUE(role_id, permission_id)
         )''')
 
-        # Create user_roles table for role assignments
-        cursor.execute('''CREATE TABLE IF NOT EXISTS user_roles (
-          id SERIAL PRIMARY KEY,
-          user_id INT NOT NULL,
-          role_id INT NOT NULL,
-          school_id INT NULL,
-          granted_by INT NOT NULL,
-          granted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          expires_at TIMESTAMP NULL,
-          is_active BOOLEAN DEFAULT TRUE,
-          FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
-          FOREIGN KEY(role_id) REFERENCES roles(id) ON DELETE CASCADE,
-          FOREIGN KEY(school_id) REFERENCES schools(id) ON DELETE SET NULL,
-          FOREIGN KEY(granted_by) REFERENCES users(id) ON DELETE RESTRICT
-        )''')
-
         # Create oauth_accounts table for OAuth2 integration
         cursor.execute('''CREATE TABLE IF NOT EXISTS oauth_accounts (
           id SERIAL PRIMARY KEY,
@@ -575,6 +716,22 @@ def create_tables():
         except Exception as e:
             if 'duplicate column' not in str(e).lower():
                 print(f"[INFO] suspended_reason column already exists or error: {e}")
+
+        # Create user_roles table for role assignments
+        cursor.execute('''CREATE TABLE IF NOT EXISTS user_roles (
+          id SERIAL PRIMARY KEY,
+          user_id INT NOT NULL,
+          role_id INT NOT NULL,
+          school_id INT NULL,
+          granted_by INT NOT NULL,
+          granted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          expires_at TIMESTAMP NULL,
+          is_active BOOLEAN DEFAULT TRUE,
+          FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+          FOREIGN KEY(role_id) REFERENCES roles(id) ON DELETE CASCADE,
+          FOREIGN KEY(school_id) REFERENCES schools(id) ON DELETE SET NULL,
+          FOREIGN KEY(granted_by) REFERENCES users(id) ON DELETE RESTRICT
+        )''')
 
         # Create students table
         cursor.execute('''CREATE TABLE IF NOT EXISTS students (
@@ -787,6 +944,31 @@ def create_tables():
             if 'already exists' not in str(e).lower():
                 print(f"[WARN] Could not create index: {e}")
 
+        # Create system_academic_years table for centralized academic year management
+        cursor.execute('''CREATE TABLE IF NOT EXISTS system_academic_years (
+          id SERIAL PRIMARY KEY,
+          name VARCHAR(50) NOT NULL UNIQUE,
+          start_year INT NOT NULL,
+          end_year INT NOT NULL,
+          start_date DATE,
+          end_date DATE,
+          is_current INT DEFAULT 0,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )''')
+        
+        # Create indexes for system_academic_years (SQLite doesn't support IF NOT EXISTS)
+        try:
+            cursor.execute('CREATE INDEX idx_system_ay_current ON system_academic_years(is_current)')
+        except Exception as e:
+            if 'already exists' not in str(e).lower():
+                print(f"[WARN] Could not create index: {e}")
+        try:
+            cursor.execute('CREATE INDEX idx_system_ay_name ON system_academic_years(name)')
+        except Exception as e:
+            if 'already exists' not in str(e).lower():
+                print(f"[WARN] Could not create index: {e}")
+        
         # Create teacher_class_assignments table for tracking which teachers teach which classes
         cursor.execute('''CREATE TABLE IF NOT EXISTS teacher_class_assignments (
           id SERIAL PRIMARY KEY,
@@ -813,31 +995,6 @@ def create_tables():
             if 'already exists' not in str(e).lower():
                 print(f"[WARN] Could not create index: {e}")
 
-        # Create system_academic_years table for centralized academic year management
-        cursor.execute('''CREATE TABLE IF NOT EXISTS system_academic_years (
-          id SERIAL PRIMARY KEY,
-          name VARCHAR(50) NOT NULL UNIQUE,
-          start_year INT NOT NULL,
-          end_year INT NOT NULL,
-          start_date DATE,
-          end_date DATE,
-          is_current INT DEFAULT 0,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )''')
-        
-        # Create indexes for system_academic_years (SQLite doesn't support IF NOT EXISTS)
-        try:
-            cursor.execute('CREATE INDEX idx_system_ay_current ON system_academic_years(is_current)')
-        except Exception as e:
-            if 'already exists' not in str(e).lower():
-                print(f"[WARN] Could not create index: {e}")
-        try:
-            cursor.execute('CREATE INDEX idx_system_ay_name ON system_academic_years(name)')
-        except Exception as e:
-            if 'already exists' not in str(e).lower():
-                print(f"[WARN] Could not create index: {e}")
-        
         # Legacy: Keep academic_years table for backward compatibility during migration
         # Renamed to legacy_academic_years to avoid conflict with new academic_history system
         cursor.execute('''CREATE TABLE IF NOT EXISTS legacy_academic_years (
@@ -1187,6 +1344,27 @@ def create_tables():
                 )
         except Exception as e:
             print(f"[WARN] Default plans seed: {e}")
+
+        cursor.execute('''CREATE TABLE IF NOT EXISTS audit_logs (
+          id SERIAL PRIMARY KEY,
+          timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          user_id INT,
+          action VARCHAR(50),
+          resource_type VARCHAR(50),
+          resource_id INT,
+          details TEXT,
+          ip_address VARCHAR(45),
+          user_agent TEXT,
+          endpoint VARCHAR(100),
+          method VARCHAR(10),
+          severity VARCHAR(20) DEFAULT 'INFO',
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )''')
+        try:
+            cursor.execute('CREATE INDEX idx_audit_logs_timestamp ON audit_logs(timestamp)')
+        except Exception as e:
+            if 'already exists' not in str(e).lower():
+                print(f"[WARN] Could not create index: {e}")
 
         # Bootstrap admin: disabled in production unless explicitly allowed.
         # Never print the generated password in production logs.
