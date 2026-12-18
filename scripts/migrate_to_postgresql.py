@@ -1,258 +1,236 @@
+"""ترحيل بيانات SQLite (school.db و nfc_attendance.db) إلى PostgreSQL / Supabase.
+
+    python scripts/migrate_to_postgresql.py --dry-run     # تجربة بلا حفظ
+    python scripts/migrate_to_postgresql.py               # ترحيل EduFlow
+    python scripts/migrate_to_postgresql.py --nfc         # + بيانات حضور البطاقات
+
+المتطلبات:
+  * DATABASE_URL في .env (رابط Supabase pooler).
+  * أوقف الخادم المحلي قبل الترحيل حتى لا تتغير الملفات أثناء القراءة.
+
+الخصائص:
+  * يحافظ على قيم id كما هي (لا تنكسر العلاقات بين الجداول).
+  * يرتّب الجداول تلقائياً حسب المفاتيح الأجنبية.
+  * آمن للتكرار: الصفوف الموجودة مسبقاً تُتخطى (ON CONFLICT DO NOTHING).
+  * فشل صف واحد لا يُلغي بقية الجدول، ويُطبع سببه.
+  * يعيد ضبط عدّادات id بعد النسخ.
+  * إنشاء الجداول (المخطط) يُحفظ دائماً حتى مع --dry-run؛ البيانات فقط تُلغى.
 """
-SQLite to PostgreSQL Migration Script for EduFlow
-Migrates all data from SQLite database to PostgreSQL
-"""
+import argparse
 import os
-import sys
 import sqlite3
+import sys
 from pathlib import Path
-from dotenv import load_dotenv
 
-# Load environment variables
-load_dotenv()
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.append(str(ROOT / "core"))  # append: core/email.py must not shadow the stdlib "email"
 
-# Add parent directory to path
-sys.path.insert(0, str(Path(__file__).parent.parent))
+from dotenv import load_dotenv  # noqa: E402
+
+load_dotenv(ROOT / ".env")
+load_dotenv(ROOT / "nfc.env")
+
+SKIP_TABLES = {"sqlite_sequence", "alembic_version"}
+_EMPTY_IS_NULL = {"date", "timestamp without time zone", "timestamp with time zone",
+                  "time without time zone", "integer", "bigint", "smallint", "numeric",
+                  "double precision", "real", "json", "jsonb"}
 
 
-class SQLiteToPostgreSQLMigrator:
-    """Migrate data from SQLite to PostgreSQL"""
-    
-    def __init__(self):
-        self.sqlite_path = os.getenv('SQLITE_PATH', './school.db')
-        self.database_url = os.getenv('DATABASE_URL', '')
-        self.postgres_host = os.getenv('POSTGRES_HOST', 'localhost')
-        self.postgres_user = os.getenv('POSTGRES_USER', 'postgres')
-        self.postgres_password = os.getenv('POSTGRES_PASSWORD', '')
-        self.postgres_database = os.getenv('POSTGRES_DATABASE', 'school_db')
-        self.postgres_port = int(os.getenv('POSTGRES_PORT', 5432))
-        
-        self.sqlite_conn = None
-        self.pg_conn = None
-        self.pg_cursor = None
-        
-    def connect_sqlite(self):
-        """Connect to SQLite database"""
+def convert_value(value, pg_type):
+    """تحويل قيمة SQLite إلى ما يقبله عمود PostgreSQL."""
+    if value is None:
+        return None
+    if isinstance(value, bytes):
+        value = value.decode("utf-8", "replace")
+    if pg_type == "boolean":
+        if isinstance(value, str):
+            return value.strip().lower() in ("1", "true", "t", "yes")
+        return bool(value)
+    if isinstance(value, str) and value.strip() == "" and pg_type in _EMPTY_IS_NULL:
+        return None
+    if pg_type in ("integer", "bigint", "smallint") and isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
+def topo_order(tables, edges):
+    """edges: (child, parent). يرجع الجداول بحيث يأتي الأب قبل الابن."""
+    tables = sorted(tables)
+    parents = {t: set() for t in tables}
+    for child, parent in edges:
+        if child in parents and parent in parents and child != parent:
+            parents[child].add(parent)
+    ordered, done = [], set()
+    while len(ordered) < len(tables):
+        ready = [t for t in tables if t not in done and parents[t] <= done]
+        if not ready:  # دورة مراجع: أضف الباقي كما هو
+            ready = [t for t in tables if t not in done]
+        for t in ready:
+            ordered.append(t)
+            done.add(t)
+    return ordered
+
+
+def _q(name):
+    return '"' + name.replace('"', '""') + '"'
+
+
+class Migrator:
+    def __init__(self, sqlite_path, dry_run=False):
+        self.sqlite_path = sqlite_path
+        self.dry_run = dry_run
+        self.src = None
+        self.pg = None
+
+    def connect(self):
         if not os.path.exists(self.sqlite_path):
-            raise FileNotFoundError(f"SQLite database not found at {self.sqlite_path}")
-        
-        self.sqlite_conn = sqlite3.connect(self.sqlite_path)
-        self.sqlite_conn.row_factory = sqlite3.Row
-        print(f"[OK] Connected to SQLite: {self.sqlite_path}")
-    
-    def connect_postgresql(self):
-        """Connect to PostgreSQL database"""
-        try:
-            import psycopg2
-            
-            if self.database_url:
-                self.pg_conn = psycopg2.connect(self.database_url)
-            else:
-                self.pg_conn = psycopg2.connect(
-                    host=self.postgres_host,
-                    user=self.postgres_user,
-                    password=self.postgres_password,
-                    database=self.postgres_database,
-                    port=self.postgres_port
-                )
-            
-            self.pg_cursor = self.pg_conn.cursor()
-            print(f"[OK] Connected to PostgreSQL: {self.postgres_database}")
-            
-        except Exception as e:
-            raise Exception(f"PostgreSQL connection failed: {e}")
-    
-    def get_sqlite_tables(self):
-        """Get list of all tables in SQLite"""
-        cursor = self.sqlite_conn.cursor()
-        cursor.execute("""
-            SELECT name FROM sqlite_master 
-            WHERE type='table' AND name NOT LIKE 'sqlite_%'
-            ORDER BY name
-        """)
-        tables = [row[0] for row in cursor.fetchall()]
-        print(f"[INFO] Found {len(tables)} tables in SQLite: {tables}")
-        return tables
-    
-    def migrate_table(self, table_name):
-        """Migrate a single table from SQLite to PostgreSQL"""
-        print(f"\n[MIGRATING] Table: {table_name}")
-        
-        # Get all data from SQLite
-        self.sqlite_conn.row_factory = sqlite3.Row
-        cursor = self.sqlite_conn.cursor()
-        
-        try:
-            cursor.execute(f"SELECT * FROM {table_name}")
-            rows = cursor.fetchall()
-            
-            if not rows:
-                print(f"  ⚠️  No data in {table_name}")
-                return 0
-            
-            # Get column names
-            columns = rows[0].keys()
-            
-            # Skip auto-increment ID column for PostgreSQL (uses SERIAL)
-            if 'id' in columns:
-                columns_list = list(columns)
-                if 'id' in columns_list:
-                    columns_list.remove('id')
-                
-                # Prepare INSERT query (without id - let PostgreSQL auto-generate)
-                placeholders = ', '.join(['%s'] * len(columns_list))
-                columns_str = ', '.join(columns_list)
-                insert_query = f"""
-                    INSERT INTO {table_name} ({columns_str}) 
-                    VALUES ({placeholders})
-                    ON CONFLICT DO NOTHING
-                """
-                
-                # Insert data
-                migrated_count = 0
-                for row in rows:
-                    try:
-                        values = [row[col] for col in columns_list]
-                        # Convert None to appropriate defaults
-                        values = [v if v is not None else None for v in values]
-                        
-                        self.pg_cursor.execute(insert_query, values)
-                        migrated_count += 1
-                    except Exception as e:
-                        print(f"  ⚠️  Error inserting row: {e}")
-                        continue
-                
-                self.pg_conn.commit()
-                print(f"  ✅ Migrated {migrated_count}/{len(rows)} rows to PostgreSQL")
-                return migrated_count
-            else:
-                print(f"  ⚠️  Skipped - no id column found")
-                return 0
-                
-        except Exception as e:
-            print(f"  ❌ Error migrating {table_name}: {e}")
-            self.pg_conn.rollback()
-            return 0
-    
-    def reset_sequences(self):
-        """Reset PostgreSQL sequences after migration"""
-        print("\n[INFO] Resetting PostgreSQL sequences...")
-        
-        tables_with_ids = [
-            'users', 'schools', 'students', 'teachers', 'subjects',
-            'grade_levels', 'class_sections', 'academic_years',
-            'system_academic_years', 'student_grades', 'student_attendance',
-            'teacher_subjects', 'teacher_class_assignments',
-            'roles', 'permissions', 'role_permissions', 'user_roles',
-            'oauth_accounts', 'refresh_tokens', 'academic_history',
-            'current_grades', 'student_enrollments'
-        ]
-        
-        for table in tables_with_ids:
+            raise FileNotFoundError(f"ملف SQLite غير موجود: {self.sqlite_path}")
+        self.src = sqlite3.connect(self.sqlite_path)
+        self.src.row_factory = sqlite3.Row
+        import psycopg2
+        from database import get_sqlalchemy_url
+        url = get_sqlalchemy_url()
+        if not url:
+            raise RuntimeError("DATABASE_URL غير مضبوط في .env")
+        self.pg = psycopg2.connect(url, connect_timeout=30)
+        print(f"[OK] المصدر: {self.sqlite_path}")
+
+    def close(self):
+        for c in (self.src, self.pg):
             try:
-                sequence_name = f"{table}_id_seq"
-                self.pg_cursor.execute(f"""
-                    SELECT setval('{sequence_name}', 
-                        COALESCE((SELECT MAX(id) FROM {table}), 1), 
-                        true)
-                """)
-            except Exception as e:
-                print(f"  ⚠️  Could not reset sequence for {table}: {e}")
-        
-        self.pg_conn.commit()
-        print("[OK] Sequences reset successfully")
-    
-    def verify_migration(self, tables):
-        """Verify migrated data"""
-        print("\n[VERIFY] Checking migrated data...")
-        
+                c.close()
+            except Exception:
+                pass
+
+    def _fetch(self, sql, params=None):
+        cur = self.pg.cursor()
+        cur.execute(sql, params)
+        return cur.fetchall()
+
+    def sqlite_tables(self):
+        rows = self.src.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()
+        return [r[0] for r in rows if r[0] not in SKIP_TABLES]
+
+    def pg_columns(self, table):
+        rows = self._fetch("SELECT column_name, data_type FROM information_schema.columns "
+                           "WHERE table_schema='public' AND table_name=%s", (table,))
+        return dict(rows)
+
+    def fk_edges(self):
+        rows = self._fetch("""SELECT cl.relname, pcl.relname
+                              FROM pg_constraint c
+                              JOIN pg_class cl ON cl.oid = c.conrelid
+                              JOIN pg_class pcl ON pcl.oid = c.confrelid
+                              JOIN pg_namespace n ON n.oid = cl.relnamespace
+                              WHERE c.contype='f' AND n.nspname='public'""")
+        return [(a, b) for a, b in rows]
+
+    def migrate_table(self, table, pgcols):
+        src_cols = [r[1] for r in self.src.execute(f"PRAGMA table_info({_q(table)})").fetchall()]
+        cols = [c for c in src_cols if c in pgcols]
+        dropped = [c for c in src_cols if c not in pgcols]
+        if dropped:
+            print(f"  [تنبيه] أعمدة غير موجودة في PostgreSQL وتم تجاهلها: {dropped}")
+        rows = self.src.execute(f"SELECT {', '.join(_q(c) for c in cols)} FROM {_q(table)}").fetchall()
+        if not rows:
+            print(f"  {table}: فارغ")
+            return 0, 0
+        sql = (f"INSERT INTO public.{_q(table)} ({', '.join(_q(c) for c in cols)}) "
+               f"VALUES ({', '.join(['%s'] * len(cols))}) ON CONFLICT DO NOTHING")
+        cur = self.pg.cursor()
+        inserted = failed = 0
+        for row in rows:
+            values = [convert_value(row[c], pgcols[c]) for c in cols]
+            cur.execute("SAVEPOINT mig_row")
+            try:
+                cur.execute(sql, values)
+                inserted += max(cur.rowcount, 0)
+                cur.execute("RELEASE SAVEPOINT mig_row")
+            except Exception as exc:
+                cur.execute("ROLLBACK TO SAVEPOINT mig_row")
+                failed += 1
+                if failed <= 3:
+                    print(f"  [فشل صف] {table}: {str(exc).splitlines()[0]}")
+        skipped = len(rows) - inserted - failed
+        print(f"  {table}: {inserted} جديد، {skipped} موجود مسبقاً، {failed} فشل (من {len(rows)})")
+        return inserted, failed
+
+    def reset_sequences(self, tables):
+        cur = self.pg.cursor()
         for table in tables:
-            try:
-                self.pg_cursor.execute(f"SELECT COUNT(*) FROM {table}")
-                pg_count = self.pg_cursor.fetchone()[0]
-                
-                self.sqlite_conn.row_factory = sqlite3.Row
-                cursor = self.sqlite_conn.cursor()
-                cursor.execute(f"SELECT COUNT(*) FROM {table}")
-                sqlite_count = cursor.fetchone()[0]
-                
-                status = "✅" if pg_count >= sqlite_count else "⚠️ "
-                print(f"  {status} {table}: SQLite={sqlite_count}, PostgreSQL={pg_count}")
-                
-            except Exception as e:
-                print(f"  ❌ {table}: Verification failed - {e}")
-    
-    def close_connections(self):
-        """Close database connections"""
-        if self.pg_cursor:
-            self.pg_cursor.close()
-        if self.pg_conn:
-            self.pg_conn.close()
-        if self.sqlite_conn:
-            self.sqlite_conn.close()
-        
-        print("\n[OK] All connections closed")
-    
-    def run_migration(self):
-        """Run full migration"""
-        print("=" * 80)
-        print("SQLite to PostgreSQL Migration Tool")
-        print("=" * 80)
-        
+            cur.execute("SELECT pg_get_serial_sequence(%s, 'id')", (f"public.{_q(table)}",))
+            seq = cur.fetchone()
+            if not seq or not seq[0]:
+                continue
+            cur.execute(f"SELECT COALESCE(MAX(id), 0) + 1 FROM public.{_q(table)}")
+            cur.execute("SELECT setval(%s, %s, false)", (seq[0], cur.fetchone()[0]))
+
+    def run(self):
+        self.connect()
         try:
-            # Connect to both databases
-            self.connect_sqlite()
-            self.connect_postgresql()
-            
-            # Get tables
-            tables = self.get_sqlite_tables()
-            
-            # Migrate each table
-            total_migrated = 0
-            for table in tables:
-                migrated = self.migrate_table(table)
-                total_migrated += migrated
-            
-            # Reset sequences
-            self.reset_sequences()
-            
-            # Verify migration
-            self.verify_migration(tables)
-            
-            print("\n" + "=" * 80)
-            print(f"✅ Migration completed successfully!")
-            print(f"   Total tables migrated: {len(tables)}")
-            print(f"   Total rows migrated: {total_migrated}")
-            print("=" * 80)
-            
-        except Exception as e:
-            print(f"\n❌ Migration failed: {e}")
-            import traceback
-            traceback.print_exc()
-            return False
-        
+            pg_tables = {t for (t,) in self._fetch("SELECT tablename FROM pg_tables WHERE schemaname='public'")}
+            src_tables = self.sqlite_tables()
+            wanted = [t for t in src_tables if t in pg_tables]
+            missing = [t for t in src_tables if t not in pg_tables]
+            if missing:
+                print(f"[تنبيه] جداول غير موجودة في Supabase وسيتم تخطيها: {missing}")
+            order = topo_order(wanted, self.fk_edges())
+            total_failed = 0
+            for table in order:
+                print(f"[جدول] {table}")
+                _, failed = self.migrate_table(table, self.pg_columns(table))
+                total_failed += failed
+            self.reset_sequences(order)
+            counts = {t: self._fetch(f"SELECT COUNT(*) FROM public.{_q(t)}")[0][0] for t in order}
+            if self.dry_run:
+                self.pg.rollback()
+                print("\n[تجربة] لم تُحفظ البيانات (--dry-run).")
+            else:
+                self.pg.commit()
+                print("\n[OK] تم الحفظ.")
+            print("\nالتحقق من الأعداد (SQLite → Supabase بعد النسخ):")
+            for table in order:
+                src_n = self.src.execute(f"SELECT COUNT(*) FROM {_q(table)}").fetchone()[0]
+                flag = "" if counts[table] >= src_n else "   <-- ناقص"
+                print(f"  {table}: {src_n} → {counts[table]}{flag}")
+            if total_failed:
+                print(f"\n[تحذير] {total_failed} صف لم يُنقل. راجع رسائل الفشل أعلاه قبل الاعتماد على Supabase.")
+            return total_failed == 0
+        except Exception:
+            self.pg.rollback()
+            raise
         finally:
-            self.close_connections()
-        
-        return True
+            self.close()
+
+
+def ensure_schema(include_nfc):
+    """ينشئ الجداول في Supabase قبل النسخ (EduFlow، وحضور البطاقات عند الطلب)."""
+    # وضع production يمنع إنشاء مدير تجريبي يتعارض مع مديرك الحقيقي المنقول.
+    os.environ["NODE_ENV"] = "production"
+    os.environ.pop("ALLOW_BOOTSTRAP_ADMIN", None)
+    import database
+    database.init_db()
+    if include_nfc:
+        from nfc_attendance import init_db as nfc_init
+        nfc_init(database.get_sqlalchemy_url())
 
 
 def main():
-    """Main entry point"""
-    migrator = SQLiteToPostgreSQLMigrator()
-    success = migrator.run_migration()
-    
-    if success:
-        print("\n[SUCCESS] Migration completed!")
-        print("\nIMPORTANT NEXT STEPS:")
-        print("1. Update your .env file to use PostgreSQL (DATABASE_URL)")
-        print("2. Test all application features")
-        print("3. Backup your SQLite database before deleting it")
-        print("4. Monitor PostgreSQL performance")
-        sys.exit(0)
-    else:
-        print("\n[FAILED] Migration did not complete successfully")
-        sys.exit(1)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dry-run", action="store_true", help="نفّذ كل شيء ثم تراجع عن البيانات بلا حفظ")
+    ap.add_argument("--nfc", action="store_true", help="انقل أيضاً بيانات حضور البطاقات")
+    ap.add_argument("--school-db", default=os.getenv("SQLITE_PATH") or str(ROOT / "school.db"))
+    ap.add_argument("--nfc-db", default=os.getenv("NFC_SQLITE_PATH") or str(ROOT / "nfc_attendance.db"))
+    args = ap.parse_args()
+
+    ensure_schema(args.nfc)
+    ok = Migrator(args.school_db, args.dry_run).run()
+    if args.nfc:
+        print("\n" + "=" * 60 + "\nحضور البطاقات\n" + "=" * 60)
+        ok = Migrator(args.nfc_db, args.dry_run).run() and ok
+    sys.exit(0 if ok else 1)
 
 
 if __name__ == "__main__":
