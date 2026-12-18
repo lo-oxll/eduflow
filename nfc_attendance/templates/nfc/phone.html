@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قارئ الهاتف</title>
+<link rel="stylesheet" href="{{ url_for('nfc.static', filename='nfc.css') }}?v=2">
+</head>
+<body class="kiosk-body">
+<header class="kiosk-head">
+  <div class="kiosk-brand"><b>قارئ الهاتف</b><span id="ps" class="badge">…</span></div>
+  <a class="btn" href="{{ url_for('nfc.attendance_page') }}">شاشة الحضور</a>
+</header>
+<main class="kiosk-main">
+  <section class="card" id="setup" hidden>
+    <h3>تسجيل هذا الهاتف كقارئ</h3>
+    <div class="row"><input id="rk" placeholder="اسم القارئ (كما عُرِّف في صفحة القاعات والقرّاء)" dir="ltr" autocomplete="off" style="flex:1;min-width:220px"></div>
+    <div class="row"><input id="dk" type="password" placeholder="مفتاح الأجهزة NFC_DEVICE_KEY" dir="ltr" autocomplete="off" style="flex:1;min-width:220px"></div>
+    <div class="row"><button id="reg" type="button">تسجيل الهاتف</button></div>
+    <div class="note" id="regmsg" role="status" aria-live="polite"></div>
+  </section>
+  <section class="card" id="ready" hidden>
+    <div class="row"><b id="rinfo"></b></div>
+    <div class="row">
+      <button id="start" type="button">بدء القراءة</button>
+      <button id="unreg" type="button" class="ghost">إلغاء تسجيل الهاتف</button>
+    </div>
+  </section>
+  <div id="res" class="big" role="status" aria-live="polite">
+    <div class="status">جاهز</div>
+    <div class="note" id="hint">سجّل الهاتف ثم اضغط «بدء القراءة»</div>
+  </div>
+</main>
+<script src="{{ url_for('nfc.static', filename='phone.js') }}?v=1"></script>
+</body>
+</html>
