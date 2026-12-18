@@ -1,0 +1,49 @@
+# Analytics Service Requirements
+# Data analytics and reporting service
+
+# Web Framework
+flask==3.0.0
+flask-cors==4.0.0
+
+# Data Processing
+pandas==2.1.3
+numpy==1.26.2
+scipy==1.11.4
+
+# Data Visualization
+matplotlib==3.8.2
+seaborn==0.13.0
+plotly==5.18.0
+
+# Database Connectivity
+mysql-connector-python==8.2.0
+sqlalchemy==2.0.23
+
+# Caching
+redis==5.0.1
+
+# HTTP Client
+requests==2.31.0
+
+# Report Generation
+reportlab==4.0.7
+openpyxl==3.1.2
+xlsxwriter==3.1.9
+
+# Statistical Analysis
+statsmodels==0.14.0
+
+# Validation
+pydantic==2.5.2
+
+# Logging
+python-json-logger==2.0.7
+
+# Utilities
+python-dotenv==1.0.0
+pyyaml==6.0.1
+pytz==2023.3
+
+# Testing
+pytest==7.4.3
+pytest-cov==4.1.0
