@@ -1,0 +1,58 @@
+{% extends "nfc/base.html" %}
+{% block title %}الجدول الأسبوعي{% endblock %}
+{% block body %}
+<section class="card"><h3>إضافة حصة إلى الجدول</h3>
+  <div class="grid">
+    <select id="teacher"></select>
+    <select id="sub"><option value="">— اختر المعلم أولاً —</option></select>
+    <select id="day"></select>
+    <input id="start" type="time" value="08:00">
+    <input id="end" type="time" value="08:45">
+    <button id="save">إضافة</button>
+  </div>
+  <small>عند مسح المعلم بطاقته في قارئ القاعة، تُختار مادته تلقائياً إذا كان الجدول يطابق اليوم والوقت الحاليين — حتى لو كان يدرّس أكثر من مادة لنفس الصف.</small>
+</section>
+<section class="card"><h3>حصص الأسبوع</h3>
+  <div class="scroll"><table id="t"><thead><tr><th>اليوم</th><th>من</th><th>إلى</th><th>المعلم</th><th>المادة</th><th>الصف</th><th></th></tr></thead><tbody></tbody></table></div>
+</section>
+{% endblock %}
+{% block js %}
+<script nonce="{{ csp_nonce }}">
+const DAYS=['الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت','الأحد'];
+let teachers=[],rows=[];
+$('#day').innerHTML=DAYS.map((d,i)=>`<option value="${esc(i)}">${d}</option>`).join('');
+$('#day').value=String((new Date().getDay()+6)%7);
+function fillSubjects(){
+  const t=teachers.find(x=>String(x.id)===$('#teacher').value);
+  $('#sub').innerHTML=t&&t.subjects.length
+    ?t.subjects.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}${s.class_name?' — '+esc(s.class_name):''}</option>`).join('')
+    :'<option value="">لا توجد مواد لهذا المعلم</option>';
+}
+async function load(){
+  [teachers,rows]=await Promise.all([api('/api/teachers'),api('/api/schedule')]);
+  $('#teacher').innerHTML=teachers.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+  fillSubjects();draw();
+}
+function draw(){
+  $('#t tbody').innerHTML=rows.map(r=>`<tr>
+    <td>${DAYS[r.day]||r.day}</td><td dir="ltr">${esc(r.start_time)}</td><td dir="ltr">${esc(r.end_time)}</td>
+    <td>${esc(r.teacher_name)}</td><td>${esc(r.subject_name)}</td><td>${esc(r.class_name)}</td>
+    <td class="act"><button class="danger" data-id="${esc(r.id)}">حذف</button></td></tr>`).join('')
+    ||'<tr><td colspan="7"><small>لا توجد حصص بعد</small></td></tr>';
+}
+$('#teacher').onchange=fillSubjects;
+$('#save').onclick=async()=>{
+  try{
+    await api('/api/schedule',{method:'POST',body:{teacher_id:+$('#teacher').value,subject_id:+$('#sub').value,
+      day:+$('#day').value,start_time:$('#start').value,end_time:$('#end').value}});
+    load();
+  }catch(e){alert(e.message);}
+};
+$('#t tbody').onclick=async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(!confirm('حذف هذه الحصة من الجدول؟'))return;
+  try{await api('/api/schedule/'+b.dataset.id,{method:'DELETE'});load();}catch(err){alert(err.message);}
+};
+load();
+</script>
+{% endblock %}

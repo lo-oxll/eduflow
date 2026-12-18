@@ -1,0 +1,87 @@
+{% extends "nfc/base.html" %}
+{% block title %}حضور صفي{% endblock %}
+{% block body %}
+<section class="card">
+  <h3>الحضور داخل المدرسة — صفحة المعلم</h3>
+  {% if error %}
+    <p style="color:var(--bad)">{{ error }}</p>
+  {% elif is_admin and not teacher %}
+    <p>اختر معلماً لعرض صفوفه وطلابه:</p>
+    <form method="get" action="{{ url_for('nfc.my_class_page') }}">
+      <select name="teacher_id" onchange="this.form.submit()">
+        <option value="">— اختر المعلم —</option>
+        {% for t in all_teachers %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+      </select>
+    </form>
+  {% elif teacher %}
+    <p>المعلم: <b>{{ teacher.name }}</b>{% if is_admin %} <small>(عرض المدير)</small>{% endif %}</p>
+    {% if classes %}
+      <p>صفوف الإرشاد المسؤول عنها: <b>{{ classes|join('، ') }}</b></p>
+    {% else %}
+      <p style="color:var(--bad)">لم تُعيَّن لك صفوف إرشاد بعد. اطلب من مدير النظام تعيينها من صفحة «المعلمون».</p>
+    {% endif %}
+  {% endif %}
+</section>
+
+{% if teacher and classes %}
+<section class="card"><h3>آخر بطاقة ممسوحة</h3><div id="scan" class="big">قرّب بطاقة الطالب…</div></section>
+<section class="card"><h3>إضافة طالب وربط بطاقة</h3>
+  <div class="grid">
+    <input id="name" placeholder="اسم الطالب">
+    <select id="cls">{% for c in classes %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select>
+    <input id="addr" placeholder="العنوان المسجل (اختياري)">
+    <input id="info" placeholder="معلومات إضافية (اختياري)">
+    <input id="uid" placeholder="UID (يُملأ عند تمرير البطاقة)" dir="ltr">
+    <button id="save">حفظ وربط</button>
+  </div>
+</section>
+<section class="card"><h3>طلاب صفوفي</h3>
+  <div class="row"><input id="filter" placeholder="بحث بالاسم…"><button class="ghost" id="reload">تحديث</button></div>
+  <div class="scroll"><table id="t"><thead><tr><th>الاسم</th><th>الصف</th><th>العنوان</th><th>معلومات</th><th>البطاقة</th><th></th></tr></thead><tbody></tbody></table></div>
+  <small>يمكنك ربط البطاقة أو إضافة طالب جديد من صفوفك؛ لا يمكن تعديل صفوف معلم آخر.</small>
+</section>
+{% endif %}
+{% endblock %}
+{% block js %}
+<script nonce="{{ csp_nonce }}">
+{% if teacher and classes %}
+let last='',rows=[];
+const TID={{ teacher.id }};
+async function load(){
+  const r=await api('/api/my/students?teacher_id='+TID);
+  rows=r.students;draw();
+}
+function draw(){
+  const f=$('#filter').value.trim();
+  $('#t tbody').innerHTML=rows.filter(r=>!f||(r.name||'').includes(f)).map(r=>`<tr>
+    <td>${esc(r.name)}</td><td>${esc(r.class_name)}</td><td>${esc(r.address)}</td><td>${esc(r.info)}</td>
+    <td dir="ltr">${r.uid?esc(r.uid):'—'}</td>
+    <td class="act"><button data-a="link" data-id="${esc(r.id)}">ربط آخر بطاقة</button></td></tr>`).join('')
+    ||'<tr><td colspan="6"><small>لا يوجد طلاب في صفوفك</small></td></tr>';
+}
+$('#filter').oninput=draw;
+$('#reload').onclick=load;
+$('#save').onclick=async()=>{
+  try{
+    await api('/api/my/students',{method:'POST',body:{teacher_id:TID,name:$('#name').value,class_name:$('#cls').value,
+      address:$('#addr').value,info:$('#info').value,uid:$('#uid').value}});
+    ['#name','#addr','#info','#uid'].forEach(s=>$(s).value='');load();
+  }catch(e){alert(e.message);}
+};
+$('#t tbody').onclick=async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(!last){alert('مرّر بطاقة الطالب أولاً');return;}
+  try{await api('/api/my/link',{method:'POST',body:{teacher_id:TID,student_id:b.dataset.id,uid:last}});load();}
+  catch(err){alert(err.message);}
+};
+onScan(async s=>{
+  last=s.uid;$('#uid').value=s.uid;beep(true);
+  const r=await api('/api/lookup/'+s.uid),st=r.student,t=r.teacher;
+  $('#scan').innerHTML=t?`<b>${esc(t.name)}</b> — معلم<br><code>${esc(s.uid)}</code>`
+    :st?`<b>${esc(st.name)}</b> — ${esc(st.class_name)}<br><small>${esc(st.address||'')} ${esc(st.info||'')}</small><br><code>${esc(s.uid)}</code>`
+    :`بطاقة غير مرتبطة<br><code>${esc(s.uid)}</code>`;
+});
+holdEnroll();load();
+{% endif %}
+</script>
+{% endblock %}

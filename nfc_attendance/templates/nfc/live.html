@@ -1,0 +1,81 @@
+{% extends "nfc/base.html" %}
+{% block title %}الحصص المباشرة{% endblock %}
+{% block body %}
+<section class="card">
+  <div class="cardhead"><h3>الحصص المباشرة</h3><small id="roomcls" class="m"></small></div>
+  <div class="row"><select id="room"></select></div>
+  <div id="msg" class="m" role="status"></div>
+</section>
+<div id="sessions"></div>
+{% endblock %}
+{% block js %}
+<script nonce="{{ csp_nonce }}">
+const hm=t=>t?(String(t).length>10?String(t).slice(11,19):String(t)):'';
+function pLine(p){
+  return `<li><span>${esc(p.name)}${p.manual?' <small>(يدوي)</small>':''}</span><small>دخول ${esc(hm(p.att_time))}${p.exit_time?' — خروج '+esc(hm(p.exit_time)):''}</small></li>`;
+}
+let roomKey='',rooms=[],syncAt=performance.now(),lastSig='';
+async function loadRooms(){
+  try{
+    const r=await api('/api/readers');rooms=r.saved;
+    const saved=localStorage.getItem('nfcRoom');
+    $('#room').innerHTML='<option value="">— كل القاعات —</option>'+rooms.map(x=>`<option value="${esc(x.reader_key)}">${esc(x.label||x.class_name)} — ${esc(x.class_name)}${x.online?' ✓':''}</option>`).join('');
+    $('#room').value=rooms.some(x=>x.reader_key===saved)?saved:(saved===null&&rooms.length===1?rooms[0].reader_key:'');
+    applyRoom();
+  }catch(e){loadSessions();}
+}
+function applyRoom(){
+  roomKey=$('#room').value;
+  localStorage.setItem('nfcRoom',roomKey);
+  const r=rooms.find(x=>x.reader_key===roomKey);
+  $('#roomcls').textContent=r?'قاعة '+r.class_name:(rooms.length?'اختر القاعة لعرض حصتها':'');
+  loadSessions();
+}
+$('#room').onchange=applyRoom;
+async function loadSessions(){
+  try{
+    const url='/api/session/current'+(roomKey?'?reader_key='+encodeURIComponent(roomKey):'');
+    const ss=await api(url);
+    syncAt=performance.now();
+    const sig=JSON.stringify(ss.map(s=>Object.assign({},s,{remaining:0,ends_at:''})));
+    if(sig===lastSig){ss.forEach(s=>{const el=document.querySelector('.cd[data-sid="'+s.id+'"]');if(el)el.dataset.rem=s.remaining;});tick();return;}
+    lastSig=sig;
+    const keep={};document.querySelectorAll('#sessions ul.list').forEach(u=>{keep[u.dataset.k]=u.scrollTop;});
+    $('#sessions').innerHTML=ss.map(s=>`
+    <section class="card">
+      <h3>${esc(s.subject_name)} — ${esc(s.class_name)}</h3>
+      <div class="row" style="justify-content:space-between">
+        <small>المعلم: ${esc(s.teacher_name)} | دخل: ${esc(hm(s.checkin_time))}</small>
+        <small class="cd" data-sid="${esc(s.id)}" data-rem="${esc(s.remaining)}"></small>
+      </div>
+      <div class="two">
+        <div><h4>الحاضرون (${s.present.length})</h4>
+          <ul class="list" data-k="${esc(s.id)}p">${s.present.map(pLine).join('')||'<li><small>لا أحد بعد — مرّر البطاقات</small></li>'}</ul></div>
+        <div><h4>الغائبون (${s.absent.length})</h4>
+          <ul class="list" data-k="${esc(s.id)}a">${s.absent.map(p=>`<li><span>${esc(p.name)}</span><button class="ghost" data-s="${esc(s.id)}" data-id="${esc(p.id)}">حضور يدوي</button></li>`).join('')||'<li><small>لا يوجد</small></li>'}</ul></div>
+      </div>
+    </section>`).join('')||'<section class="card"><small>لا توجد حصص مفتوحة الآن.</small></section>';
+    document.querySelectorAll('#sessions ul.list').forEach(u=>{if(keep[u.dataset.k])u.scrollTop=keep[u.dataset.k];});
+    tick();
+  }catch(e){}
+}
+function fmt(sec){return `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;}
+function tick(){
+  const el0=(performance.now()-syncAt)/1000;
+  document.querySelectorAll('.cd').forEach(el=>{
+    const left=Math.max(0,Math.round(+el.dataset.rem-el0));
+    el.textContent=left?`يمكن الخروج بعد ${fmt(left)}`:'المدة اكتملت — يمكن للمعلم تسجيل الخروج';
+    el.className='cd '+(left<=60?'m':'');
+  });
+}
+setInterval(tick,1000);
+setInterval(loadSessions,3000);
+$('#sessions').onclick=async e=>{
+  const b=e.target.closest('button[data-s]');if(!b)return;
+  const note=prompt('سبب التسجيل اليدوي (اختياري):');if(note===null)return;
+  try{await api('/api/attend',{method:'POST',body:{student_id:+b.dataset.id,session_id:+b.dataset.s,note}});beep(true);$('#msg').textContent='تم التسجيل اليدوي';loadSessions();}
+  catch(err){beep(false);$('#msg').textContent=err.message;}
+};
+loadRooms();
+</script>
+{% endblock %}

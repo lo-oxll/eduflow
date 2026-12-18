@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تسجيل الحضور</title>
+<link rel="stylesheet" href="{{ url_for('nfc.static', filename='nfc.css') }}?v=2">
+</head>
+<body class="kiosk-body">
+<header class="kiosk-head">
+  <div class="kiosk-brand"><b>حضور البطاقات</b><span id="rs" class="badge">…</span></div>
+  <a class="btn" href="/school-dashboard.html">لوحة الإدارة</a>
+</header>
+<main class="kiosk-main">
+  <div id="res" class="big" role="status" aria-live="polite">
+    <div class="status">تسجيل</div>
+    <div class="note">قرّب البطاقة من القارئ…</div>
+  </div>
+</main>
+<script nonce="{{ csp_nonce }}">const BASE="{{ url_for('nfc.index').rstrip('/') }}";</script>
+<script src="{{ url_for('nfc.static', filename='nfc.js') }}"></script>
+<script nonce="{{ csp_nonce }}">
+const hm=t=>t?(String(t).length>10?String(t).slice(11,19):String(t)):'';
+const RECORDED=new Set(['ok','exit_ok','teacher_in','teacher_out']);
+function statusHead(rec){return `<div class="status">${rec?'تم التسجيل':'تم قراءة البطاقة'}</div>`;}
+function note(t){return `<div class="note">${t}</div>`;}
+function tableRows(rows){
+  return `<table class="kv">${rows.filter(r=>r&&r[1]!==undefined).map(([k,v])=>
+    `<tr><th>${esc(k)}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table>`;
+}
+function personBlock(p,extra,uid,tag){
+  return `<div class="who">${esc(p.name)} <span class="tag">${tag}</span></div>`+tableRows([
+    ['الصف / الشعبة',p.class_name||'—'],
+    ['العنوان المسجل',p.address||'—'],
+    ['معلومات إضافية',p.info||'—'],
+    ['تاريخ التسجيل',p.created_at||'—'],
+    ...(extra||[]),
+    ['UID',uid]
+  ]);
+}
+function teacherBlock(t,extra,uid){
+  return `<div class="who">${esc(t.name)} <span class="tag">معلم</span></div>`+tableRows([
+    ['معلومات إضافية',t.info||'—'],
+    ['تاريخ التسجيل',t.created_at||'—'],
+    ...(extra||[]),
+    ['UID',uid]
+  ]);
+}
+function showResult(r,uid){
+  const rec=RECORDED.has(r.status);
+  const head=statusHead(rec);
+  const cls=rec?'ok':'dup';
+  if(r.error){beep(false);show(cls,head+note(esc(r.error)));return;}
+  if(r.status==='unknown'||(!r.student&&!r.teacher)){
+    beep(false);show(cls,head+note('البطاقة غير مرتبطة بأي طالب أو معلم')+`<code>${esc(uid)}</code>`);return;
+  }
+  if(r.teacher&&!r.student){
+    const t=r.teacher,extra=[];
+    if(r.subject&&r.subject.name)extra.push(['المادة',r.subject.name]);
+    if(r.class_name)extra.push(['الصف / الشعبة',r.class_name]);
+    const body=teacherBlock(t,extra,uid),tail=r.alert?note(esc(r.alert)):'';
+    if(r.status==='teacher_in'){beep(true);show('ok',head+body+note(`تم فتح الحصة — المدة ${esc(r.duration||'45')} دقيقة`)+tail);}
+    else if(r.status==='teacher_out'){beep(true);show('ok',head+body+note('تم إغلاق الحصة'+(r.auto_exited?` — سُجّل خروج ${esc(r.auto_exited)} طالباً تلقائياً`:''))+tail);}
+    else if(r.status==='too_early'){beep(false);show('dup',head+body+note(`الحصة مفتوحة — يمكن تسجيل الخروج بعد ${Math.ceil((r.remaining||0)/60)} دقيقة`)+tail);}
+    else if(r.status==='need_subject'){
+      beep(false);
+      const btns=(r.subjects||[]).map(s=>`<button class="ghost" data-uid="${esc(uid)}" data-sub="${esc(s.id)}">${esc(s.name)} — ${esc(s.class_name||'')}</button>`).join(' ');
+      show('dup',head+body+note('اختر المادة لفتح الحصة')+`<div class="row" style="justify-content:center">${btns}</div>`+tail,true);
+    }
+    else if(r.status==='class_busy'){beep(false);show('dup',head+body+note(`القاعة مشغولة بحصة مع ${esc(r.busy_teacher||'معلم آخر')}`)+tail);}
+    else{beep(false);show('dup',head+body+tail);}
+    return;
+  }
+  const p=r.student,extra=[];
+  if(r.subject&&r.subject.name)extra.push(['المادة',r.subject.name]);
+  if(r.teacher&&r.teacher.name)extra.push(['المعلم',r.teacher.name]);
+  if(r.att_time)extra.push(['وقت الدخول',hm(r.att_time)]);
+  if(r.exit_time)extra.push(['وقت الخروج',hm(r.exit_time)]);
+  const body=personBlock(p,extra,uid,'طالب'),tail=r.alert?note(esc(r.alert)):'';
+  if(r.status==='ok'){beep(true);show('ok',head+body+tail);}
+  else if(r.status==='exit_ok'){beep(true);show('ok',head+body+note('تم تسجيل الخروج')+tail);}
+  else if(r.status==='dup'){beep(false);show('dup',head+body+note('الحضور مسجّل مسبقاً — لم تُضف قراءة جديدة')+tail);}
+  else if(r.status==='done'){beep(false);show('dup',head+body+note('الحضور والخروج مسجلان اليوم')+tail);}
+  else if(r.status==='wrong_class'){beep(false);show('dup',head+body+note(`هذه البطاقة لصف ${esc(p.class_name||'—')} — القارئ مخصص لصف ${esc(r.class_name||'—')}`)+tail);}
+  else if(r.status==='no_session'){beep(false);show('dup',head+body+note('لم يسجّل المعلم دخوله بعد')+tail);}
+  else if(r.status==='no_class'){beep(false);show('dup',head+body+note('الطالب غير مرتبط بصف')+tail);}
+  else{beep(false);show('dup',head+body+tail);}
+}
+function show(cls,html,hold){
+  const r=$('#res');r.className='big '+cls;r.innerHTML=html;
+  clearTimeout(reset);reset=null;
+  if(!hold)reset=setTimeout(idle,5000);
+}
+const IDLE=`<div class="status">تسجيل</div><div class="note">قرّب البطاقة من القارئ…</div>`;
+let reset=null;
+function idle(){clearTimeout(reset);reset=null;const r=$('#res');r.className='big';r.innerHTML=IDLE;}
+$('#res').onclick=async e=>{
+  const b=e.target.closest('button[data-sub]');if(!b)return;
+  b.disabled=true;
+  try{const r=await api('/api/attend',{method:'POST',body:{uid:b.dataset.uid,subject_id:+b.dataset.sub}});showResult(r,b.dataset.uid);}
+  catch(err){beep(false);show('dup',statusHead(false)+note(esc(err.message)));}
+};
+onScan(s=>{
+  if(s.held){beep(false);show('dup',statusHead(false)+note('لم يُسجَّل الحضور — صفحة ربط البطاقات مفتوحة على جهاز الإدارة')+`<code>${esc(s.uid)}</code>`);return;}
+  if(!s.result)return;
+  showResult(s.result,s.uid);
+});
+</script>
+</body>
+</html>

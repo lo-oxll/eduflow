@@ -1,0 +1,56 @@
+{% extends "nfc/base.html" %}
+{% block title %}حسابي{% endblock %}
+{% block body %}
+{% if nfc_must_change %}<section class="card"><div class="big bad" style="font-size:15px;padding:12px">يجب تغيير كلمة المرور المؤقتة قبل المتابعة.</div></section>{% endif %}
+<section class="card"><h3>تغيير كلمة المرور</h3>
+  <div class="grid">
+    <input id="old" type="password" placeholder="كلمة المرور الحالية" autocomplete="current-password">
+    <input id="new" type="password" placeholder="كلمة المرور الجديدة (8 أحرف على الأقل)" autocomplete="new-password">
+    <button id="chpw">حفظ</button>
+  </div>
+  <small id="msg"></small>
+</section>
+{% if nfc_admin %}
+<section class="card"><h3>المستخدمون</h3>
+  <div class="grid">
+    <input id="un" placeholder="اسم المستخدم">
+    <input id="up" type="password" placeholder="كلمة المرور (8 أحرف على الأقل)">
+    <select id="ur"><option value="operator">مشغّل حضور</option><option value="admin">مدير</option></select>
+    <button id="add">إضافة مستخدم</button>
+  </div>
+  <div class="scroll"><table id="t"><thead><tr><th>المستخدم</th><th>الصلاحية</th><th>أُنشئ</th><th></th></tr></thead><tbody></tbody></table></div>
+  <small>المشغّل يسجّل الحضور فقط، والمدير يدير المعلمين والقاعات والتقارير والمستخدمين.</small>
+</section>
+{% endif %}
+{% endblock %}
+{% block js %}
+<script nonce="{{ csp_nonce }}">
+const ADMIN={{ 'true' if nfc_admin else 'false' }},MUST={{ 'true' if nfc_must_change else 'false' }};
+$('#chpw').onclick=async()=>{
+  try{
+    await api('/api/account/password',{method:'POST',body:{old:$('#old').value,new:$('#new').value}});
+    $('#old').value='';$('#new').value='';$('#msg').textContent='تم تغيير كلمة المرور.';if(MUST)location.href=BASE+'/';
+  }catch(e){$('#msg').textContent=e.message;}
+};
+if(ADMIN){
+  async function loadUsers(){
+    const us=await api('/api/users');
+    $('#t tbody').innerHTML=us.map(u=>`<tr><td>${esc(u.username)}</td>
+      <td>${u.role==='admin'?'مدير':'مشغّل حضور'}</td><td>${esc(u.created_at||'')}</td>
+      <td class="act"><button class="danger" data-id="${esc(u.id)}">حذف</button></td></tr>`).join('');
+  }
+  $('#add').onclick=async()=>{
+    try{
+      await api('/api/users',{method:'POST',body:{username:$('#un').value,password:$('#up').value,role:$('#ur').value}});
+      $('#un').value='';$('#up').value='';loadUsers();
+    }catch(e){alert(e.message);}
+  };
+  $('#t').onclick=async e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(!confirm('حذف هذا المستخدم؟'))return;
+    try{await api('/api/users/'+b.dataset.id,{method:'DELETE'});loadUsers();}catch(err){alert(err.message);}
+  };
+  loadUsers();
+}
+</script>
+{% endblock %}

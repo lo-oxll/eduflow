@@ -1,0 +1,124 @@
+{% extends "nfc/base.html" %}
+{% block title %}تقارير الحضور{% endblock %}
+{% block body %}
+<section class="card"><h3>تقرير الحضور لكل مادة</h3>
+  <div class="row">
+    <select id="sub"></select>
+    <label>من <input type="date" id="from"></label>
+    <label>إلى <input type="date" id="to"></label>
+    <button id="go">عرض</button><button class="ghost" id="csv">تصدير CSV</button>
+  </div>
+  <div class="scroll"><table id="t"><thead><tr><th>الاسم</th><th>الصف</th><th>الحضور</th><th>إجمالي الحصص</th><th>النسبة</th><th>يدوي</th></tr></thead><tbody></tbody></table></div>
+</section>
+<section class="card"><h3>سجل كل قارئ (قاعة)</h3>
+  <div class="row">
+    <select id="rk"><option value="">— كل القرّاء —</option></select>
+    <label>من <input type="date" id="rfrom"></label>
+    <label>إلى <input type="date" id="rto"></label>
+    <button id="rgo">عرض</button><button class="ghost" id="rcsv">تصدير CSV</button>
+  </div>
+  <div class="scroll"><table id="rt"><thead><tr><th>الوقت</th><th>القاعة</th><th>الصف</th><th>الاسم</th><th>النوع</th><th>النتيجة</th><th>البطاقة</th></tr></thead><tbody></tbody></table></div>
+  <small>كل مسحة تُحفظ بسجل القارئ الذي مُسحت عنده، سواء سُجّل حضورها أم رُفضت.</small>
+</section>
+<section class="card"><h3>تنبيهات بطاقات مشبوهة</h3>
+  <div class="scroll"><table id="al"><thead><tr><th>الوقت</th><th>صاحب البطاقة</th><th>القارئ الأول</th><th>القارئ الثاني</th><th>الفارق (ث)</th></tr></thead><tbody></tbody></table></div>
+  <small>تظهر عند مسح البطاقة نفسها في قارئين مختلفين خلال فترة قصيرة (قد تدل على بطاقة منسوخة أو تمرير بطاقة لزميل).</small>
+</section>
+<section class="card"><h3>تقرير المعلمين — الدخول والخروج</h3>
+  <div class="row">
+    <label>من <input type="date" id="tfrom"></label>
+    <label>إلى <input type="date" id="tto"></label>
+    <button id="tgo">عرض</button><button class="ghost" id="tcsv">تصدير CSV</button>
+    <button class="ghost" id="backup">نسخ احتياطي الآن</button>
+    <button class="ghost" id="bverify">فحص آخر نسخة</button>
+  </div>
+  <div class="scroll"><table id="tt"><thead><tr><th>التاريخ</th><th>المعلم</th><th>المادة</th><th>الصف</th><th>الدخول</th><th>الخروج</th><th>المدة (د)</th><th>الحاضرون</th><th>خروج تلقائي</th><th>يدوي</th></tr></thead><tbody></tbody></table></div>
+  <small id="bmsg"></small>
+</section>
+<section class="card"><h3>تقرير الغياب اليومي (حسب الحصص)</h3>
+  <div class="row">
+    <label>اليوم <input type="date" id="adate"></label>
+    <button id="ago">عرض</button><button class="ghost" id="acsv">تصدير CSV</button>
+  </div>
+  <div class="scroll"><table id="at"><thead><tr><th>الوقت</th><th>الصف</th><th>المادة</th><th>المعلم</th><th>الحاضرون</th><th>الغائبون</th><th>أسماء الغائبين</th></tr></thead><tbody></tbody></table></div>
+  <small>لكل حصة مفتوحة في اليوم: طالب الصف الذي لم تُسجَّل مسحته يظهر غائباً.</small>
+</section>
+{% endblock %}
+{% block js %}
+<script nonce="{{ csp_nonce }}">
+const hm=t=>t?(String(t).length>10?String(t).slice(11,19):String(t)):'';
+const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'),n=new Date();
+$('#to').value=iso(n);$('#from').value=iso(new Date(n.getFullYear(),n.getMonth(),1));
+$('#tto').value=iso(n);$('#tfrom').value=iso(new Date(n.getFullYear(),n.getMonth(),1));
+const tqs=()=>`from=${$('#tfrom').value}&to=${$('#tto').value}`;
+$('#tgo').onclick=async()=>{
+  const r=await api('/api/report/sessions?'+tqs());
+  $('#tt tbody').innerHTML=r.map(x=>`<tr><td>${esc(x.att_date)}</td><td>${esc(x.teacher_name)}</td>
+    <td>${esc(x.subject_name)}</td><td>${esc(x.class_name)}</td><td>${esc(hm(x.checkin_time))}</td>
+    <td>${x.checkout_time?esc(hm(x.checkout_time)):'—'}</td><td>${x.duration==null?'—':esc(x.duration)}</td>
+    <td>${esc(x.present)}</td><td>${esc(x.auto_exited)}</td><td>${esc(x.manual)}</td></tr>`).join('')||'<tr><td colspan="10"><small>لا توجد حصص في هذه الفترة</small></td></tr>';
+};
+$('#tcsv').onclick=()=>{location.href=BASE+'/api/report/sessions.csv?'+tqs();};
+$('#rto').value=iso(n);$('#rfrom').value=iso(n);
+const rqs=()=>`reader_key=${encodeURIComponent($('#rk').value)}&from=${$('#rfrom').value}&to=${$('#rto').value}`;
+const ST={ok:'دخول',exit_ok:'خروج',teacher_in:'دخول معلم',teacher_out:'خروج معلم',too_early:'خروج مبكر',dup:'مكرر',done:'مكتمل',no_session:'لا حصة',wrong_class:'صف آخر',class_busy:'صف مشغول',need_subject:'اختيار مادة',unknown:'بطاقة مجهولة',no_class:'بلا صف',held:'معلّقة (ربط)',received:'غير مكتملة',exception:'خطأ داخلي',error:'خطأ'};
+$('#rgo').onclick=async()=>{
+  const r=await api('/api/report/reader?'+rqs());
+  $('#rt tbody').innerHTML=r.map(x=>`<tr><td>${esc(x.ts)}</td><td>${esc(x.label||x.reader_key)||'—'}</td><td>${esc(x.class_name)}</td><td>${esc(x.who)||'—'}</td><td>${x.kind==='teacher'?'معلم':x.kind==='student'?'طالب':'—'}</td><td>${esc(ST[x.status]||x.error||x.status)}</td><td dir="ltr">${esc(x.uid)}</td></tr>`).join('')||'<tr><td colspan="7"><small>لا توجد مسحات</small></td></tr>';
+};
+$('#rcsv').onclick=()=>{location.href=BASE+'/api/report/reader.csv?'+rqs();};
+(async()=>{try{const d=await api('/api/readers');$('#rk').innerHTML='<option value="">— كل القرّاء —</option>'+d.saved.map(x=>`<option value="${esc(x.reader_key)}">${esc(x.label||x.class_name)} — ${esc(x.class_name)}</option>`).join('');$('#rgo').onclick();}catch(e){}})();
+$('#tgo').onclick();
+(async()=>{try{const a=await api('/api/alerts');$('#al tbody').innerHTML=a.map(x=>`<tr><td>${esc(x.ts)}</td><td>${esc(x.who)}</td><td dir="ltr">${esc(x.reader_a)}</td><td dir="ltr">${esc(x.reader_b)}</td><td>${esc(x.seconds)}</td></tr>`).join('')||'<tr><td colspan="5"><small>لا توجد تنبيهات</small></td></tr>';}catch(e){}})();
+const mirrorText=ms=>(ms||[]).map(m=>m.error?` | ${m.dir}: ${m.error}`:
+  ` | ${m.dir}${m.network?' (شبكة)':m.same_drive?' (نفس قرص القاعدة — ليست حماية)':' (قرص محلي — ليست خارج الجهاز)'}`).join('');
+const verifyText=v=>v?(v.ok?` | فحص: سليمة — طلاب ${v.counts.nfc_students||0}، حضور ${v.counts.nfc_attendance||0}`:` | فحص: فشل — ${v.error||''}`):'';
+$('#backup').onclick=async()=>{
+  try{
+    const r=await api('/api/backup',{method:'POST'});
+    let m=`تم إنشاء النسخة: ${r.file} — ${r.dir}`;
+    const ms=r.mirrors||[];
+    m+=ms.length?mirrorText(ms):' | تنبيه: لا يوجد مسار خارجي (NFC_BACKUP_MIRROR_DIRS)';
+    if(r.mirror_error)m+=` | خطأ النسخة الخارجية: ${r.mirror_error}`;
+    m+=verifyText(r.verify);
+    $('#bmsg').textContent=m;
+  }catch(e){$('#bmsg').textContent=e.message;}
+};
+$('#bverify').onclick=async()=>{
+  try{
+    const r=await api('/api/backup/verify',{method:'POST',body:{}});
+    $('#bmsg').textContent=`فحص ${r.file}: `+(r.ok?`سليمة — طلاب ${r.counts.nfc_students||0}، حضور ${r.counts.nfc_attendance||0}`:`فشل — ${r.error||''}`);
+  }catch(e){$('#bmsg').textContent=e.message;}
+};
+(async()=>{
+  try{
+    const b=await api('/api/backup');
+    if(!b.at)return;
+    let m=`آخر نسخة: ${b.file} — ${b.at}`;
+    const ms=b.mirrors||[];
+    m+=ms.length?mirrorText(ms):' | تنبيه: النسخ محلي فقط (NFC_BACKUP_MIRROR_DIRS)';
+    if(b.error)m+=` | ${b.error}`;
+    m+=verifyText(b.verify);
+    $('#bmsg').textContent=m;
+  }catch(e){}
+})();
+const qs=()=>`subject_id=${$('#sub').value}&from=${$('#from').value}&to=${$('#to').value}`;
+(async()=>{const s=await api('/api/subjects');$('#sub').innerHTML=s.map(x=>`<option value="${x.id}">${esc(x.name)}${x.class_name?' — '+esc(x.class_name):''}</option>`).join('');})();
+$('#go').onclick=async()=>{
+  if(!$('#sub').value)return;
+  const r=await api('/api/report?'+qs());
+  $('#t tbody').innerHTML=r.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.class_name)}</td><td>${esc(x.present)}</td><td>${esc(x.total)}</td><td style="color:${x.pct<75?'var(--bad)':'var(--ok)'}">${esc(x.pct)}%</td><td>${esc(x.manual)}</td></tr>`).join('');
+};
+$('#csv').onclick=()=>{if($('#sub').value)location.href=BASE+'/api/report.csv?'+qs();};
+$('#adate').value=iso(n);
+$('#ago').onclick=async()=>{
+  const r=await api('/api/report/absence?date='+$('#adate').value);
+  $('#at tbody').innerHTML=(r.sessions||[]).map(s=>`<tr><td>${esc(hm(s.checkin_time))}</td><td>${esc(s.class_name)}</td>
+    <td>${esc(s.subject_name)}</td><td>${esc(s.teacher_name)}</td><td>${esc(s.present)}/${esc(s.total)}</td>
+    <td style="color:${s.absent_count?'var(--bad)':'var(--ok)'}">${esc(s.absent_count)}</td>
+    <td>${s.absent.length?s.absent.map(a=>esc(a.name)).join('، '):'—'}</td></tr>`).join('')||'<tr><td colspan="7"><small>لا توجد حصص في هذا اليوم</small></td></tr>';
+};
+$('#acsv').onclick=()=>{location.href=BASE+'/api/report/absence.csv?date='+$('#adate').value;};
+$('#ago').onclick();
+</script>
+{% endblock %}

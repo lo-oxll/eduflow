@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}حضور البطاقات{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('nfc.static', filename='nfc.css') }}?v=2">
+</head>
+<body>
+<header>
+  <b>حضور البطاقات</b>
+  <nav>
+    <a href="{{ url_for('nfc.attendance_page') }}">تسجيل الحضور</a>
+    {% if nfc_admin or (not nfc_auth and not nfc_teacher) %}
+    <a href="{{ url_for('nfc.live_page') }}">الحصص المباشرة</a>
+    <a href="{{ url_for('nfc.schedule_page') }}">الجدول</a>
+    <a href="{{ url_for('nfc.teachers_page') }}">المعلمون</a>
+    <a href="{{ url_for('nfc.rooms_page') }}">القاعات والقرّاء</a>
+    <a href="{{ url_for('nfc.cards_page') }}">البطاقات والطلاب</a>
+    <a href="{{ url_for('nfc.reports_page') }}">التقارير</a>
+    {% if nfc_auth %}<a href="{{ url_for('nfc.users_page') }}">المستخدمون</a>{% endif %}
+    {% endif %}
+    {% if nfc_teacher %}<a href="{{ url_for('nfc.my_class_page') }}">حضور صفي</a>{% endif %}
+  </nav>
+  {% if nfc_sso %}<a class="hlink" href="/">بوابة EduFlow</a>{% endif %}
+  <span id="rs" class="badge">…</span>
+  {% if nfc_user %}
+  <span class="badge">{{ nfc_user.username }}{% if nfc_user.role == 'admin' %} — مدير{% endif %}{% if nfc_user.role == 'teacher' %} — معلم{% endif %}</span>
+  {% if nfc_auth %}
+  {% if not nfc_admin %}<a class="hlink" href="{{ url_for('nfc.admin_entry') }}">دخول الإدارة</a>{% endif %}
+  <a class="hlink" href="{{ url_for('nfc.account_page') }}">حسابي</a>
+  <a class="hlink" href="{{ url_for('nfc.logout') }}">خروج</a>
+  {% endif %}
+  {% endif %}
+</header>
+<main>{% block body %}{% endblock %}</main>
+{% if nfc_sim %}<footer><input id="simuid" placeholder="UID تجريبي" dir="ltr"><button class="ghost" id="simbtn" type="button">محاكاة تمرير بطاقة</button></footer>{% endif %}
+<script nonce="{{ csp_nonce }}">const BASE="{{ url_for('nfc.index').rstrip('/') }}";{% if nfc_sso %}window.NFC_LOGIN_URL='/';{% endif %}</script>
+<script src="{{ url_for('nfc.static', filename='nfc.js') }}"></script>
+{% block js %}{% endblock %}
+</body>
+</html>

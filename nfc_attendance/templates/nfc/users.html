@@ -1,0 +1,52 @@
+{% extends "nfc/base.html" %}
+{% block title %}المستخدمون{% endblock %}
+{% block body %}
+<section class="card">
+  <div class="cardhead"><h3>المستخدمون</h3>
+    <a class="hlink" href="{{ url_for('nfc.account_page') }}">تغيير كلمة مروري</a></div>
+  <div class="row">
+    <input id="uname" placeholder="اسم مستخدم جديد" autocomplete="off">
+    <input id="upw" type="password" placeholder="كلمة مرور 8 أحرف على الأقل" autocomplete="new-password">
+    <select id="urole"><option value="operator">مشغّل</option><option value="admin">مدير</option></select>
+    <button id="uadd" type="button">إضافة مستخدم</button>
+  </div>
+  <small id="umsg" class="m" role="status"></small>
+  <div class="scroll" style="margin-top:10px">
+    <table><thead><tr><th>المستخدم</th><th>الصلاحية</th><th>أُنشئ</th><th>كلمة المرور</th><th>إجراء</th></tr></thead><tbody id="ut"></tbody></table>
+  </div>
+  <small>لا يمكن حذف حسابك الحالي أو آخر مدير. احذف أي حساب غير مستخدم.</small>
+</section>
+{% endblock %}
+{% block js %}
+<script nonce="{{ csp_nonce }}">
+const roleName=r=>r==='admin'?'مدير':'مشغّل';
+async function loadUsers(){
+  try{
+    const rows=await api('/api/users');
+    $('#ut').innerHTML=rows.map(u=>`<tr>
+      <td>${esc(u.username)}</td><td>${esc(roleName(u.role))}</td><td>${esc(u.created_at||'—')}</td>
+      <td>${u.weak?'<span class="badge bad">افتراضية</span>':'<span class="badge ok">جيدة</span>'}</td>
+      <td class="act"><button class="ghost" data-id="${esc(u.id)}" data-name="${esc(u.username)}">حذف</button></td>
+    </tr>`).join('')||'<tr><td colspan="5"><small>لا يوجد مستخدمون</small></td></tr>';
+  }catch(e){$('#umsg').textContent=e.message;}
+}
+$('#uadd').onclick=async()=>{
+  const username=$('#uname').value.trim(),password=$('#upw').value,role=$('#urole').value;
+  if(!username||password.length<8){$('#umsg').textContent='اسم المستخدم وكلمة مرور 8 أحرف على الأقل مطلوبان';return;}
+  try{
+    await api('/api/users',{method:'POST',body:{username,password,role}});
+    $('#umsg').textContent='أُضيف المستخدم';
+    $('#uname').value='';$('#upw').value='';loadUsers();
+  }catch(e){$('#umsg').textContent=e.message;}
+};
+$('#ut').onclick=async e=>{
+  const b=e.target.closest('button[data-id]');if(!b)return;
+  if(!confirm(`حذف المستخدم «${b.dataset.name}»؟`))return;
+  try{
+    await api('/api/users/'+encodeURIComponent(b.dataset.id),{method:'DELETE',body:{}});
+    $('#umsg').textContent='حُذف المستخدم';loadUsers();
+  }catch(e){$('#umsg').textContent=e.message;}
+};
+loadUsers();
+</script>
+{% endblock %}
