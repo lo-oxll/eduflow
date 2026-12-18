@@ -315,7 +315,7 @@ _OPERATOR_ALLOWED = {
 _MUST_CHANGE_OK = {"nfc.account_page", "nfc.change_password", "nfc.logout", "nfc.status", "nfc.login"}
 _PUBLIC_ENDPOINTS = {
     "nfc.login", "nfc.static", "nfc.index", "nfc.attendance_page",
-    "nfc.status", "nfc.events", "nfc.admin_entry",
+    "nfc.status", "nfc.events", "nfc.admin_entry", "nfc.phone_page",
 }
 
 
@@ -618,6 +618,12 @@ def attendance_page():
     return render_template("nfc/attendance.html")
 
 
+@bp.get("/phone")
+def phone_page():
+    """صفحة تحوّل هاتفاً يدعم NFC إلى قارئ بعيد (Web NFC). لا أسرار فيها: المسحات تُرسل بمفتاح الجهاز."""
+    return render_template("nfc/phone.html")
+
+
 @bp.get("/live")
 def live_page():
     return render_template("nfc/live.html")
@@ -778,7 +784,14 @@ def schedule_page():
 def status():
     if not _kiosk_allowed():
         return jsonify(error="هذا الجهاز غير مسموح له بعرض شاشة المسح"), 403
-    return jsonify(reader.STATUS)
+    s = dict(reader.STATUS)
+    if s.get("state") != "ready":
+        online = _remote_online()
+        if online:   # قارئ بعيد (هاتف أو وكيل) متصل: قارئ الخادم المحلي غير مطلوب
+            s.update(state="ready", msg="", remote=online)
+        elif s.get("state") == "no_pyscard":
+            s["msg"] = "لا يوجد قارئ متصل"
+    return jsonify(s)
 
 
 @bp.get("/api/events")
@@ -1581,6 +1594,22 @@ _DEVICE_MIN_KEY = 16
 _dev_lock = threading.Lock()
 _dev_fail = {}   # ip -> أوقات المحاولات الفاشلة (حماية من تخمين المفتاح)
 _dev_seen = {}   # scan_id -> وقت المعالجة (يمنع تسجيل المسحة مرتين عند إعادة الإرسال)
+_remote_seen = {}   # reader_key -> وقت آخر اتصال لقارئ بعيد (هاتف/وكيل)
+_REMOTE_TTL = 90
+
+
+def _touch_remote(rk):
+    now = time.time()
+    with _dev_lock:
+        for k in [k for k, t in _remote_seen.items() if now - t > 3600]:
+            _remote_seen.pop(k, None)
+        _remote_seen[rk[:100]] = now
+
+
+def _remote_online():
+    now = time.time()
+    with _dev_lock:
+        return sum(1 for t in _remote_seen.values() if now - t < _REMOTE_TTL)
 
 
 def _device_guard():
@@ -1613,6 +1642,8 @@ def device_ping():
         return denied
     rk = (request.args.get("reader_key") or "").strip()
     room = _room(rk) if rk else None
+    if rk:
+        _touch_remote(rk)
     return jsonify(ok=True, reader_key=rk, linked=bool(room),
                    class_name=(room or {}).get("class_name"))
 
@@ -1630,6 +1661,7 @@ def device_scan():
         return jsonify(error="UID غير صالح"), 400
     if not rk or len(rk) > 100:
         return jsonify(error="اسم القارئ مطلوب"), 400
+    _touch_remote(rk)
     now = time.time()
     try:
         with _scan_lock:
