@@ -81,7 +81,14 @@ def q(sql, **p):
 def init_db(url):
     global _engine
     url = url.replace("postgres://", "postgresql://", 1)
-    _engine = create_engine(url, future=True, pool_pre_ping=True)
+    opts = dict(future=True, pool_pre_ping=True)
+    if not url.startswith("sqlite"):
+        # Supabase poolers cap client connections: keep this pool small and alive.
+        opts.update(
+            pool_size=int(os.getenv("NFC_DB_POOL_SIZE", "3")), max_overflow=2, pool_recycle=300,
+            connect_args={"keepalives": 1, "keepalives_idle": 30,
+                          "keepalives_interval": 10, "keepalives_count": 5})
+    _engine = create_engine(url, **opts)
     if _engine.dialect.name == "sqlite":
         @event.listens_for(_engine, "connect")
         def _sqlite_pragmas(dbapi_conn, _rec):
@@ -908,51 +915,70 @@ def _eduflow_db_path():
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "school.db")
 
 
+_EF_STUDENTS_SQL = (
+    "SELECT s.id, s.school_id, s.full_name, s.student_code, s.grade, s.room, "
+    "sc.name AS school_name FROM students s "
+    "LEFT JOIN schools sc ON sc.id = s.school_id "
+    "WHERE COALESCE(sc.is_suspended, 0) = 0 "
+    "ORDER BY s.school_id, s.full_name")
+_EF_TEACHERS_SQL = (
+    "SELECT t.id, t.school_id, t.full_name, t.teacher_code, t.specialization, "
+    "t.grade_level, sc.name AS school_name FROM teachers t "
+    "LEFT JOIN schools sc ON sc.id = t.school_id "
+    "WHERE COALESCE(sc.is_suspended, 0) = 0 "
+    "ORDER BY t.school_id, t.full_name")
+_EF_SUBJECTS_SQL = (
+    "SELECT sb.id, sb.school_id, sb.name, sb.grade_level FROM subjects sb "
+    "LEFT JOIN schools sc ON sc.id = sb.school_id "
+    "WHERE COALESCE(sc.is_suspended, 0) = 0 "
+    "ORDER BY sb.school_id, sb.grade_level, sb.name")
+_EF_ASSIGNMENTS_SQL = (
+    "SELECT t.id AS teacher_id, t.school_id, a.class_name, sb.name AS subject_name, "
+    "sb.grade_level FROM teacher_class_assignments a "
+    "JOIN teachers t ON t.id = a.teacher_id "
+    "JOIN subjects sb ON sb.id = a.subject_id "
+    "LEFT JOIN schools sc ON sc.id = t.school_id "
+    "WHERE COALESCE(sc.is_suspended, 0) = 0")
+
+
+def _sync_error(message):
+    return {"error": message,
+            "students_added": 0, "students_skipped": 0, "students_total": 0,
+            "teachers_added": 0, "teachers_skipped": 0, "teachers_total": 0,
+            "subjects_added": 0, "homerooms_added": 0, "links_added": 0}
+
+
 def _sync_eduflow_people():
     """Import students, teachers, subjects, teaching links and homeroom defaults
-    from EduFlow's school.db (read-only). Safe to run repeatedly."""
-    path = _eduflow_db_path()
-    if not os.path.exists(path):
-        return {"error": "قاعدة EduFlow غير موجودة في هذا المسار",
-                "students_added": 0, "students_skipped": 0, "students_total": 0,
-                "teachers_added": 0, "teachers_skipped": 0, "teachers_total": 0,
-                "subjects_added": 0, "homerooms_added": 0, "links_added": 0}
-    try:
-        conn = sqlite3.connect(path)
-        conn.execute("PRAGMA query_only = ON")
-        conn.row_factory = sqlite3.Row
+    from EduFlow (read-only). Safe to run repeatedly.
+
+    With PostgreSQL/Supabase EduFlow and the attendance module share one database,
+    so the EduFlow tables are read directly; with SQLite they are read from school.db."""
+    if _engine is not None and _engine.dialect.name != "sqlite":
         try:
-            students = conn.execute(
-                "SELECT s.id, s.school_id, s.full_name, s.student_code, s.grade, s.room, "
-                "sc.name AS school_name FROM students s "
-                "LEFT JOIN schools sc ON sc.id = s.school_id "
-                "WHERE COALESCE(sc.is_suspended, 0) = 0 "
-                "ORDER BY s.school_id, s.full_name").fetchall()
-            teachers = conn.execute(
-                "SELECT t.id, t.school_id, t.full_name, t.teacher_code, t.specialization, "
-                "t.grade_level, sc.name AS school_name FROM teachers t "
-                "LEFT JOIN schools sc ON sc.id = t.school_id "
-                "WHERE COALESCE(sc.is_suspended, 0) = 0 "
-                "ORDER BY t.school_id, t.full_name").fetchall()
-            subjects = conn.execute(
-                "SELECT sb.id, sb.school_id, sb.name, sb.grade_level FROM subjects sb "
-                "LEFT JOIN schools sc ON sc.id = sb.school_id "
-                "WHERE COALESCE(sc.is_suspended, 0) = 0 "
-                "ORDER BY sb.school_id, sb.grade_level, sb.name").fetchall()
-            assignments = conn.execute(
-                "SELECT t.id AS teacher_id, t.school_id, a.class_name, sb.name AS subject_name, "
-                "sb.grade_level FROM teacher_class_assignments a "
-                "JOIN teachers t ON t.id = a.teacher_id "
-                "JOIN subjects sb ON sb.id = a.subject_id "
-                "LEFT JOIN schools sc ON sc.id = t.school_id "
-                "WHERE COALESCE(sc.is_suspended, 0) = 0").fetchall()
-        finally:
-            conn.close()
-    except sqlite3.Error as exc:
-        return {"error": f"تعذر قراءة قاعدة EduFlow: {exc}",
-                "students_added": 0, "students_skipped": 0, "students_total": 0,
-                "teachers_added": 0, "teachers_skipped": 0, "teachers_total": 0,
-                "subjects_added": 0, "homerooms_added": 0, "links_added": 0}
+            students = q(_EF_STUDENTS_SQL)
+            teachers = q(_EF_TEACHERS_SQL)
+            subjects = q(_EF_SUBJECTS_SQL)
+            assignments = q(_EF_ASSIGNMENTS_SQL)
+        except Exception as exc:  # noqa: BLE001
+            return _sync_error(f"تعذر قراءة جداول EduFlow من قاعدة البيانات: {exc}")
+    else:
+        path = _eduflow_db_path()
+        if not os.path.exists(path):
+            return _sync_error("قاعدة EduFlow غير موجودة في هذا المسار")
+        try:
+            conn = sqlite3.connect(path)
+            conn.execute("PRAGMA query_only = ON")
+            conn.row_factory = sqlite3.Row
+            try:
+                students = conn.execute(_EF_STUDENTS_SQL).fetchall()
+                teachers = conn.execute(_EF_TEACHERS_SQL).fetchall()
+                subjects = conn.execute(_EF_SUBJECTS_SQL).fetchall()
+                assignments = conn.execute(_EF_ASSIGNMENTS_SQL).fetchall()
+            finally:
+                conn.close()
+        except sqlite3.Error as exc:
+            return _sync_error(f"تعذر قراءة قاعدة EduFlow: {exc}")
 
     res = {"students_added": 0, "students_skipped": 0, "students_total": len(students),
            "teachers_added": 0, "teachers_skipped": 0, "teachers_total": len(teachers),
@@ -1044,6 +1070,8 @@ def _sync_eduflow_people():
 
 
 def _auto_sync_eduflow():
+    if _engine is not None and _engine.dialect.name != "sqlite":
+        time.sleep(5)  # first start on an empty Supabase DB: let EduFlow create its tables
     try:
         res = _sync_eduflow_people()
         if res.get("error"):
