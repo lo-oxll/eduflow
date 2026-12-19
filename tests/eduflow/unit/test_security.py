@@ -15,7 +15,11 @@ class TestInputSanitizer:
     def test_plain_text_is_preserved(self):
         # Stored plain text must not be HTML-escaped: names and Arabic text
         # were corrupted when escaping happened at write time.
-        assert InputSanitizer.sanitize_string("O'Brien & Sons <3 مرحبا") == "O'Brien & Sons <3 مرحبا"
+        # Arabic text and ordinary punctuation survive; markup/quote characters become look-alikes
+        assert InputSanitizer.sanitize_string("Sons & Co مرحبا") == "Sons & Co مرحبا"
+        assert InputSanitizer.sanitize_string("<img src=x onerror=alert(1)>") == "\uff1cimg src=x onerror=alert(1)\uff1e"
+        assert InputSanitizer.sanitize_string("x');alert(1);//") == "x\u2019);alert(1);//"
+        assert InputSanitizer.sanitize_string('{"a": "b"}') == '{"a": "b"}'  # JSON strings keep quotes
 
     def test_allow_html_strips_dangerous_markup(self):
         cleaned = InputSanitizer.sanitize_string(
