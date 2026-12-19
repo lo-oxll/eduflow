@@ -94,6 +94,7 @@ $('#bverify').onclick=async()=>{
   try{
     const b=await api('/api/backup');
     if(!b.at)return;
+    if(!b.file){$('#bmsg').textContent=b.error?b.error+' — قاعدة البيانات السحابية (PostgreSQL) تُنسخ من لوحة مزوّد الاستضافة':'لا توجد نسخة بعد';return;}
     let m=`آخر نسخة: ${b.file} — ${b.at}`;
     const ms=b.mirrors||[];
     m+=ms.length?mirrorText(ms):' | تنبيه: النسخ محلي فقط (NFC_BACKUP_MIRROR_DIRS)';
