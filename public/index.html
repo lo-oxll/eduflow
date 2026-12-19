@@ -56,34 +56,7 @@
       </div>
     </section>
 
-    <section class="role-selection" id="quickAccess" aria-labelledby="quick-actions-heading">
-      <div class="container">
-        <div class="section-title">
-          <h3 id="quick-actions-heading">الدخول السريع</h3>
-          <p>ابدأ مباشرة بشاشة الحضور، أو اعرض بوابات الدخول الأربع</p>
-        </div>
-        <div class="quick-actions">
-          <a class="quick-btn primary" href="/nfc/attendance">
-            <i class="fas fa-address-card" aria-hidden="true"></i>
-            <span>الحضور</span>
-            <small>شاشة تمرير البطاقات</small>
-          </a>
-          <button type="button" class="quick-btn" onclick="togglePortals()" aria-controls="portals" aria-expanded="false" id="portalsBtn">
-            <i class="fas fa-door-open" aria-hidden="true"></i>
-            <span>البوابات الأربع</span>
-            <small>مدير النظام، المدرسة، المعلم، الطالب</small>
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <div id="portals" hidden>
-    <div class="container" style="text-align:center;padding:1.5rem 0 0;">
-      <button type="button" class="btn btn-secondary" onclick="togglePortals()">
-        <i class="fas fa-arrow-right" aria-hidden="true"></i>
-        رجوع
-      </button>
-    </div>
+    <div id="portals">
     <section class="role-selection" aria-labelledby="role-selection-heading">
       <div class="container">
         <div class="section-title">
@@ -139,6 +112,18 @@
               دخول الطالب
             </button>
           </div>
+
+          <a class="role-card attendance animate-fade-in card-hover-effect" href="/nfc/attendance" style="text-decoration:none;color:inherit" aria-label="الحضور - شاشة تمرير البطاقات">
+            <div class="role-icon">
+              <i class="fas fa-address-card" aria-hidden="true"></i>
+            </div>
+            <h4>الحضور</h4>
+            <p>شاشة تمرير بطاقات الطلاب والمعلمين وتسجيل الحضور والانصراف</p>
+            <span class="btn btn-primary">
+              <i class="fas fa-sign-in-alt" aria-hidden="true"></i>
+              فتح الحضور
+            </span>
+          </a>
         </div>
       </div>
     </section>
@@ -237,18 +222,6 @@
   </div>
 
   <script>
-    // عند الضغط على «البوابات الأربع» تختفي الأزرار العلوية وتظهر البوابات، و«رجوع» يعيدها
-    function togglePortals() {
-      const box = document.getElementById('portals');
-      const quick = document.getElementById('quickAccess');
-      const btn = document.getElementById('portalsBtn');
-      const show = box.hidden;
-      box.hidden = !show;
-      if (quick) quick.hidden = show;
-      if (btn) btn.setAttribute('aria-expanded', String(show));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
     // وظائف إدارة النوافذ المنبثقة
     function showAdminLogin() {
       document.getElementById('adminLoginModal').style.display = 'flex';
@@ -432,8 +405,11 @@
     });
   </script>
   <script>
-    // روابط البوابات: /admin /school /teacher /student تفتح بوابة واحدة فقط، و/attendance يحوّل إلى شاشة الحضور
+    // الروابط: /admin /school /teacher /student تفتح بوابة واحدة، و/attendance يحوّل إلى شاشة الحضور.
+    // الصفحة الرئيسية / تعرض البوابات الخمس، لكنها تعيد من زار بوابته سابقاً في هذا المتصفح إلى بوابته.
+    // /portals يعرض البوابات الخمس دائماً (للمدير) دون إعادة توجيه.
     (function () {
+      var KEY = 'eduflow_portal';
       var seg = location.pathname.replace(/\/+$/, '').split('/').pop().toLowerCase();
       if (seg === 'attendance') { location.replace('/nfc/attendance'); return; }
       var PORTALS = {
@@ -442,23 +418,27 @@
         teacher: { title: 'دخول المعلم',      open: showTeacherLogin },
         student: { title: 'دخول الطالب',      open: showStudentLogin }
       };
-      var p = Object.prototype.hasOwnProperty.call(PORTALS, seg) ? PORTALS[seg] : null;
-      if (!p) { return; }
-      document.body.classList.add('single-portal');
-      document.title = 'EduFlow - ' + p.title;
-      var quick = document.getElementById('quickAccess');
-      var box = document.getElementById('portals');
-      if (quick) { quick.hidden = true; }
-      box.hidden = false;
-      var back = box.querySelector('button.btn-secondary');
-      if (back && back.closest('.container')) { back.closest('.container').hidden = true; }
-      var cards = box.querySelectorAll('.role-card');
-      for (var i = 0; i < cards.length; i++) { if (!cards[i].classList.contains(seg)) { cards[i].hidden = true; } }
-      var h = document.getElementById('role-selection-heading');
-      if (h) { h.textContent = p.title; h.nextElementSibling && (h.nextElementSibling.hidden = true); }
-      var apply = document.querySelector('a[href="/apply-school.html"]');
-      if (apply && seg !== 'school') { apply.closest('section').hidden = true; }
-      p.open();
+      var has = function (k) { return Object.prototype.hasOwnProperty.call(PORTALS, k); };
+
+      if (has(seg)) {
+        var p = PORTALS[seg];
+        try { localStorage.setItem(KEY, seg); } catch (e) {}
+        document.body.classList.add('single-portal');
+        document.title = 'EduFlow - ' + p.title;
+        var cards = document.querySelectorAll('#portals .role-card');
+        for (var i = 0; i < cards.length; i++) { if (!cards[i].classList.contains(seg)) { cards[i].hidden = true; } }
+        var h = document.getElementById('role-selection-heading');
+        if (h) { h.textContent = p.title; if (h.nextElementSibling) { h.nextElementSibling.hidden = true; } }
+        var apply = document.querySelector('a[href="/apply-school.html"]');
+        if (apply && seg !== 'school') { apply.closest('section').hidden = true; }
+        p.open();
+        return;
+      }
+
+      if (seg === 'portals') { return; }
+      var last = '';
+      try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
+      if (has(last)) { location.replace('/' + last); }
     })();
   </script>
   <script src="/assets/js/loading-feedback.js"></script>
