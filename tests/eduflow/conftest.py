@@ -46,6 +46,9 @@ os.environ.update({
     "TRUST_PROXY": "",
     "ACCOUNT_LOCKOUT_THRESHOLD": "5",
     "NFC_ENABLED": "0",
+    # POSTGRES_HOST above forces the "PostgreSQL requested" path; without this
+    # flag database.py refuses to fall back to SQLite and the suite cannot start.
+    "ALLOW_SQLITE_FALLBACK": "1",
 })
 for key in ("RENDER", "RAILWAY_ENVIRONMENT", "VERCEL", "CORS_ORIGINS"):
     os.environ.pop(key, None)
