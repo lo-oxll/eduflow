@@ -108,3 +108,35 @@ class TestContentSecurityPolicy:
         script_src = next(p for p in csp.split(";") if p.strip().startswith("script-src"))
         assert "https://cdn.jsdelivr.net" in script_src   # Chart.js
         assert "https://cdn.sheetjs.com" in script_src    # XLSX import/export
+
+
+class TestStoredXssDefence:
+    PAYLOAD = '<img src=x onerror=alert(1)>"\'\\'
+
+    def test_markup_in_input_is_neutralised_before_storage(self, client, auth, seed, db):
+        response = client.post(
+            f"/api/school/{seed['school_a']}/student", headers=auth("school_a"),
+            json={"full_name": self.PAYLOAD, "grade": "ابتدائي - الخامس الابتدائي", "room": "1"},
+        )
+        assert response.status_code == 201
+        sid = response.get_json()["student"]["id"]
+        stored = db["query_one"]("SELECT full_name FROM students WHERE id = %s", (sid,))["full_name"]
+        for ch in '<>"\'\\':
+            assert ch not in stored
+        db["execute"]("DELETE FROM students WHERE id = %s", (sid,))
+
+    def test_markup_already_in_database_is_neutralised_on_output(self, client, auth, seed, db):
+        sid = db["execute"](
+            "INSERT INTO students (school_id, full_name, student_code, grade, room) VALUES (%s,%s,%s,%s,%s)",
+            (seed["school_a"], self.PAYLOAD, "XSS-LEGACY-1", "ابتدائي - الخامس الابتدائي", "1"),
+        )
+        body = client.get(f"/api/school/{seed['school_a']}/students", headers=auth("school_a")).get_data(as_text=True)
+        assert "<img" not in body and "onerror=alert(1)>" not in body
+        db["execute"]("DELETE FROM students WHERE id = %s", (sid,))
+
+    def test_json_columns_keep_working(self, client, auth, seed):
+        response = client.get(f"/api/school/{seed['school_a']}/students", headers=auth("school_a"))
+        for student in response.get_json()["students"]:
+            import json
+            json.loads(student.get("detailed_scores") or "{}")
+            json.loads(student.get("daily_attendance") or "{}")
