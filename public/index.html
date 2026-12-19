@@ -25,6 +25,7 @@
     .quick-btn span{font-weight:700;font-size:1.15rem}
     .quick-btn small{opacity:.8}
     .quick-btn.primary{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:#2563eb;color:#fff}
+    .single-portal .roles-grid{max-width:420px;margin-inline:auto}
   </style>
 </head>
 <body>
@@ -429,6 +430,36 @@
         toastManager.showError(error.message || 'حدث خطأ في الاتصال بالخادم');
       }
     });
+  </script>
+  <script>
+    // روابط البوابات: /admin /school /teacher /student تفتح بوابة واحدة فقط، و/attendance يحوّل إلى شاشة الحضور
+    (function () {
+      var seg = location.pathname.replace(/\/+$/, '').split('/').pop().toLowerCase();
+      if (seg === 'attendance') { location.replace('/nfc/attendance'); return; }
+      var PORTALS = {
+        admin:   { title: 'دخول مدير النظام', open: showAdminLogin },
+        school:  { title: 'دخول المدرسة',     open: showSchoolLogin },
+        teacher: { title: 'دخول المعلم',      open: showTeacherLogin },
+        student: { title: 'دخول الطالب',      open: showStudentLogin }
+      };
+      var p = Object.prototype.hasOwnProperty.call(PORTALS, seg) ? PORTALS[seg] : null;
+      if (!p) { return; }
+      document.body.classList.add('single-portal');
+      document.title = 'EduFlow - ' + p.title;
+      var quick = document.getElementById('quickAccess');
+      var box = document.getElementById('portals');
+      if (quick) { quick.hidden = true; }
+      box.hidden = false;
+      var back = box.querySelector('button.btn-secondary');
+      if (back && back.closest('.container')) { back.closest('.container').hidden = true; }
+      var cards = box.querySelectorAll('.role-card');
+      for (var i = 0; i < cards.length; i++) { if (!cards[i].classList.contains(seg)) { cards[i].hidden = true; } }
+      var h = document.getElementById('role-selection-heading');
+      if (h) { h.textContent = p.title; h.nextElementSibling && (h.nextElementSibling.hidden = true); }
+      var apply = document.querySelector('a[href="/apply-school.html"]');
+      if (apply && seg !== 'school') { apply.closest('section').hidden = true; }
+      p.open();
+    })();
   </script>
   <script src="/assets/js/loading-feedback.js"></script>
 </body>
