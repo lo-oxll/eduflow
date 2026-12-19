@@ -519,6 +519,14 @@ def group_concat_sql(expression, separator=','):
     return f"GROUP_CONCAT({expression}, '{separator}')"
 
 
+def group_concat_distinct_sql(expression, separator=', '):
+    """DISTINCT aggregate join. SQLite only allows a single-argument DISTINCT
+    aggregate, so it joins with its default comma; PostgreSQL uses STRING_AGG."""
+    if get_database_dialect() == 'postgresql':
+        return f"STRING_AGG(DISTINCT {expression}::text, '{separator}')"
+    return f"GROUP_CONCAT(DISTINCT {expression})"
+
+
 def get_database_info():
     dialect = get_database_dialect()
     if dialect == 'postgresql':
@@ -1762,8 +1770,8 @@ def get_school_teachers_with_assignments(school_id, academic_year_id=None):
         if academic_year_id:
             query = '''
                 SELECT t.*, 
-                       COALESCE(STRING_AGG(DISTINCT s.name, ', '), '') as subject_names,
-                       COALESCE(STRING_AGG(DISTINCT tca.class_name, ', '), '') as assigned_classes,
+                       COALESCE(__SUBJ__, '') as subject_names,
+                       COALESCE(__CLS__, '') as assigned_classes,
                        COUNT(DISTINCT tca.id) as assignment_count
                 FROM teachers t
                 LEFT JOIN teacher_subjects ts ON t.id = ts.teacher_id
@@ -1773,12 +1781,13 @@ def get_school_teachers_with_assignments(school_id, academic_year_id=None):
                 GROUP BY t.id
                 ORDER BY t.full_name
             '''
+            query = query.replace('__SUBJ__', group_concat_distinct_sql('s.name')).replace('__CLS__', group_concat_distinct_sql('tca.class_name'))
             cursor.execute(query, (academic_year_id, school_id))
         else:
             query = '''
                 SELECT t.*, 
-                       COALESCE(STRING_AGG(DISTINCT s.name, ', '), '') as subject_names,
-                       COALESCE(STRING_AGG(DISTINCT tca.class_name, ', '), '') as assigned_classes,
+                       COALESCE(__SUBJ__, '') as subject_names,
+                       COALESCE(__CLS__, '') as assigned_classes,
                        COUNT(DISTINCT tca.id) as assignment_count
                 FROM teachers t
                 LEFT JOIN teacher_subjects ts ON t.id = ts.teacher_id
@@ -1788,6 +1797,7 @@ def get_school_teachers_with_assignments(school_id, academic_year_id=None):
                 GROUP BY t.id
                 ORDER BY t.full_name
             '''
+            query = query.replace('__SUBJ__', group_concat_distinct_sql('s.name')).replace('__CLS__', group_concat_distinct_sql('tca.class_name'))
             cursor.execute(query, (school_id,))
         return cursor.fetchall()
     finally:

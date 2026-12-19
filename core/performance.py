@@ -145,14 +145,13 @@ class PerformanceMonitor:
     
     def get_endpoint_details(self, endpoint: str) -> Dict:
         """Get detailed statistics for a specific endpoint"""
-        stats = self.endpoint_stats.get(endpoint, {})
-        if not stats['count']:
+        stats = self.endpoint_stats.get(endpoint) or {}
+        if not stats.get('count'):
             return {'error': 'Endpoint not found or no data available'}
-        
-        recent_times = [
-            r['duration'] for r in self.request_times 
-            if r['endpoint'] == endpoint
-        ][-50:]  # Last 50 requests for this endpoint
+
+        endpoint_requests = [r for r in self.request_times if r['endpoint'] == endpoint]
+        recent_times = [r['duration'] for r in endpoint_requests][-50:]  # Last 50 requests for this endpoint
+        error_count = sum(1 for r in endpoint_requests if r.get('status_code', 200) >= 400)
         
         return {
             'endpoint': endpoint,
@@ -212,24 +211,52 @@ def performance_stats():
     return decorator
 
 # Performance monitoring API endpoints
+def _admin_guard(app):
+    """Return an error response unless the request carries an admin JWT.
+
+    These endpoints expose internal route names and process metrics, so they
+    must not be reachable anonymously (or by school/teacher/student accounts)."""
+    import jwt as _jwt
+    header = request.headers.get('Authorization', '')
+    token = header[7:].strip() if header.lower().startswith('bearer ') else request.cookies.get('eduflow_token')
+    if not token:
+        return jsonify({'error': 'Authentication required', 'error_ar': 'مصادقة مطلوبة'}), 401
+    try:
+        payload = _jwt.decode(token, app.config.get('JWT_SECRET'), algorithms=['HS256'])
+    except Exception:
+        return jsonify({'error': 'Invalid token', 'error_ar': 'رمز غير صالح'}), 401
+    if payload.get('role') != 'admin':
+        return jsonify({'error': 'Forbidden', 'error_ar': 'ليست لديك صلاحية للوصول إلى هذا المورد'}), 403
+    return None
+
+
 def register_performance_endpoints(app):
-    """Register performance monitoring API endpoints"""
-    
+    """Register performance monitoring API endpoints (admin only)"""
+
     @app.route('/api/performance/stats', methods=['GET'])
     def get_performance_statistics():
         """Get overall performance statistics"""
+        denied = _admin_guard(app)
+        if denied:
+            return denied
         monitor = get_performance_monitor()
         return jsonify(monitor.get_performance_stats())
-    
+
     @app.route('/api/performance/endpoint/<endpoint>', methods=['GET'])
     def get_endpoint_performance(endpoint):
         """Get performance details for specific endpoint"""
+        denied = _admin_guard(app)
+        if denied:
+            return denied
         monitor = get_performance_monitor()
         return jsonify(monitor.get_endpoint_details(endpoint))
-    
+
     @app.route('/api/performance/system', methods=['GET'])
     def get_system_performance():
         """Get system resource usage"""
+        denied = _admin_guard(app)
+        if denied:
+            return denied
         monitor = get_performance_monitor()
         return jsonify(monitor.get_system_metrics())
 
