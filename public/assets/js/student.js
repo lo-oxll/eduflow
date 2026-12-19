@@ -484,13 +484,37 @@ function setupEventListeners() {
     document.getElementById('studentLoginForm')?.addEventListener('submit', loginStudent);
 }
 
+// ترويسة المصادقة: كل طلبات بوابة الطالب تحتاج توكن الطالب (كان يُهمل سابقاً فتفشل بـ 401)
+function studentAuthHeaders() {
+    const token = localStorage.getItem('student_token');
+    return token ? { 'Authorization': `Bearer ${token}` } : {};
+}
+
+// fetch مع المصادقة؛ عند انتهاء الجلسة (401) نعيد الطالب لشاشة الدخول
+async function studentFetch(url, options = {}) {
+    const response = await fetch(url, {
+        ...options,
+        headers: { ...(options.headers || {}), ...studentAuthHeaders() }
+    });
+    if (response.status === 401) {
+        localStorage.removeItem('student');
+        localStorage.removeItem('student_token');
+        alert('انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى');
+        window.location.reload();
+    }
+    return response;
+}
+
 // التحقق من حالة تسجيل الدخول
 function checkLoginStatus() {
     const student = localStorage.getItem('student');
-    if (student) {
+    if (student && localStorage.getItem('student_token')) {
         currentStudent = JSON.parse(student);
         showPortal();
         displayStudentData();
+    } else if (student) {
+        // جلسة قديمة بلا توكن: نطلب تسجيل الدخول من جديد
+        localStorage.removeItem('student');
     }
 }
 
@@ -516,6 +540,7 @@ async function loginStudent(e) {
         } else {
             currentStudent = result.student;
             localStorage.setItem('student', JSON.stringify(currentStudent));
+            if (result.token) localStorage.setItem('student_token', result.token);
             showPortal();
             displayStudentData();
         }
@@ -1452,7 +1477,7 @@ async function loadComprehensiveReport() {
         const gradeLevel = currentStudent.grade || '';
         
         try {
-            const response = await fetch(`/api/school/${currentStudent.school_id}/class-averages?grade=${encodeURIComponent(gradeLevel)}`);
+            const response = await studentFetch(`/api/school/${currentStudent.school_id}/class-averages?grade=${encodeURIComponent(gradeLevel)}`);
             if (response.ok) {
                 const result = await response.json();
                 if (result.success) {
@@ -1551,6 +1576,8 @@ function displayAttendance() {
 // تسجيل الخروج
 function logout() {
     localStorage.removeItem('student');
+    localStorage.removeItem('student_token');
+    fetch('/api/eduflow/logout', { method: 'POST' }).catch(() => {});
     window.location.reload();
 }
 
@@ -1597,7 +1624,7 @@ async function loadAcademicYears() {
     }
 
     try {
-        const response = await fetch(`/api/school/${currentStudent.school_id}/academic-years`);
+        const response = await studentFetch(`/api/school/${currentStudent.school_id}/academic-years`);
         const result = await response.json();
 
         if (result.success && result.academic_years && result.academic_years.length > 0) {
@@ -1635,7 +1662,7 @@ async function loadCurrentYearGrades() {
     if (!currentStudent || !currentAcademicYearId) return;
     
     try {
-        const response = await fetch(`/api/student/${currentStudent.id}/grades/${currentAcademicYearId}`);
+        const response = await studentFetch(`/api/student/${currentStudent.id}/grades/${currentAcademicYearId}`);
         const result = await response.json();
         
         if (result.success && result.raw_grades && result.raw_grades.length > 0) {
@@ -1717,11 +1744,11 @@ async function loadDataForAcademicYear(yearId) {
 
     try {
         // Load grades for the year
-        const gradesResponse = await fetch(`/api/student/${currentStudent.id}/grades/${yearId}`);
+        const gradesResponse = await studentFetch(`/api/student/${currentStudent.id}/grades/${yearId}`);
         const gradesResult = await gradesResponse.json();
 
         // Load attendance for the year
-        const attendanceResponse = await fetch(`/api/student/${currentStudent.id}/attendance/${yearId}`);
+        const attendanceResponse = await studentFetch(`/api/student/${currentStudent.id}/attendance/${yearId}`);
         const attendanceResult = await attendanceResponse.json();
 
         // Display data - use raw_grades array for detailed display
