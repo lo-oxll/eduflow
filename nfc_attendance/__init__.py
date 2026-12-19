@@ -925,6 +925,48 @@ def add_student():
     return jsonify(id=sid)
 
 
+_AR_FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ة": "ه", "ى": "ي", "ـ": ""})
+
+
+def _norm_class(name):
+    """اسم الصف الموحّد: EduFlow يخزّن صف الطالب «ابتدائي - الأول الابتدائي» وصف المادة «الأول الابتدائي»؛
+    نحذف بادئة المرحلة كي يتطابق الاسمان (وإلا لا تعمل القاعات المربوطة ولا الحضور)."""
+    name = " ".join(str(name or "").split())
+    if " - " in name:
+        name = name.split(" - ", 1)[1].strip()
+    return name
+
+
+def _ckey(name):
+    """مفتاح مقارنة متسامح (بادئة المرحلة، الهمزات، التاء المربوطة، المسافات)."""
+    return _norm_class(name).translate(_AR_FOLD).replace(" ", "")
+
+
+def _split_grades(value):
+    out = []
+    for part in str(value or "").replace(",", "،").split("،"):
+        part = _norm_class(part)
+        if part and part not in out:
+            out.append(part)
+    return out
+
+
+def _migrate_class_names():
+    """يوحّد أسماء الصفوف المستوردة سابقاً (طلاب/مواد/قرّاء/صفوف إرشاد) بحذف بادئة المرحلة."""
+    for table in ("nfc_students", "nfc_subjects", "nfc_readers", "nfc_teacher_homerooms", "nfc_sessions"):
+        try:
+            rows = q(f"SELECT DISTINCT class_name FROM {table} WHERE class_name LIKE '% - %'")
+        except Exception:  # noqa: BLE001
+            continue
+        for r in rows:
+            new = _norm_class(r["class_name"])
+            if new and new != r["class_name"]:
+                try:
+                    q(f"UPDATE {table} SET class_name=:n WHERE class_name=:o", n=new, o=r["class_name"])
+                except IntegrityError:
+                    pass  # الاسم الموحّد موجود مسبقاً في صف آخر: نترك القديم
+
+
 def _eduflow_db_path():
     return os.getenv("EDUFLOW_DB_PATH") or os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "school.db")
@@ -956,6 +998,14 @@ _EF_ASSIGNMENTS_SQL = (
     "WHERE COALESCE(sc.is_suspended, 0) = 0")
 
 
+_EF_TEACHER_SUBJECTS_SQL = (
+    "SELECT t.id AS teacher_id, t.school_id, sb.name AS subject_name, sb.grade_level, '' AS class_name "
+    "FROM teacher_subjects ts JOIN teachers t ON t.id = ts.teacher_id "
+    "JOIN subjects sb ON sb.id = ts.subject_id "
+    "LEFT JOIN schools sc ON sc.id = t.school_id "
+    "WHERE COALESCE(sc.is_suspended, 0) = 0")
+
+
 def _sync_error(message):
     return {"error": message,
             "students_added": 0, "students_skipped": 0, "students_total": 0,
@@ -974,7 +1024,7 @@ def _sync_eduflow_people():
             students = q(_EF_STUDENTS_SQL)
             teachers = q(_EF_TEACHERS_SQL)
             subjects = q(_EF_SUBJECTS_SQL)
-            assignments = q(_EF_ASSIGNMENTS_SQL)
+            assignments = list(q(_EF_ASSIGNMENTS_SQL)) + list(q(_EF_TEACHER_SUBJECTS_SQL))
         except Exception as exc:  # noqa: BLE001
             return _sync_error(f"تعذر قراءة جداول EduFlow من قاعدة البيانات: {exc}")
     else:
@@ -989,12 +1039,14 @@ def _sync_eduflow_people():
                 students = conn.execute(_EF_STUDENTS_SQL).fetchall()
                 teachers = conn.execute(_EF_TEACHERS_SQL).fetchall()
                 subjects = conn.execute(_EF_SUBJECTS_SQL).fetchall()
-                assignments = conn.execute(_EF_ASSIGNMENTS_SQL).fetchall()
+                assignments = (list(conn.execute(_EF_ASSIGNMENTS_SQL).fetchall())
+                               + list(conn.execute(_EF_TEACHER_SUBJECTS_SQL).fetchall()))
             finally:
                 conn.close()
         except sqlite3.Error as exc:
             return _sync_error(f"تعذر قراءة قاعدة EduFlow: {exc}")
 
+    _migrate_class_names()
     res = {"students_added": 0, "students_skipped": 0, "students_total": len(students),
            "teachers_added": 0, "teachers_skipped": 0, "teachers_total": len(teachers),
            "subjects_added": 0, "homerooms_added": 0, "links_added": 0}
@@ -1003,12 +1055,16 @@ def _sync_eduflow_people():
         name = (row["full_name"] or "").strip()
         if not name:
             continue
-        class_name = (row["grade"] or "").strip()
+        class_name = _norm_class(row["grade"])
         ref = f"eduflow:{row['school_id']}:{row['id']}"
-        exists = q("SELECT id FROM nfc_students WHERE external_ref=:r "
-                   "OR (name=:n AND COALESCE(class_name,'')=:c AND COALESCE(active,1)=1) LIMIT 1",
-                   r=ref, n=name, c=class_name)
+        # التطابق بالمرجع فقط؛ بالاسم+الصف فقط للطلاب المُدخلين يدوياً (بلا مرجع) كي لا يُهمَل
+        # طلاب مدارس/شعب مختلفة يحملون الاسم نفسه.
+        exists = q("SELECT id, external_ref FROM nfc_students WHERE external_ref=:r "
+                   "OR (COALESCE(external_ref,'')='' AND name=:n AND COALESCE(class_name,'')=:c "
+                   "AND COALESCE(active,1)=1) LIMIT 1", r=ref, n=name, c=class_name)
         if exists:
+            if not exists[0].get("external_ref"):
+                q("UPDATE nfc_students SET external_ref=:r WHERE id=:i", r=ref, i=exists[0]["id"])
             res["students_skipped"] += 1
             continue
         info = " • ".join(part for part in (
@@ -1042,17 +1098,17 @@ def _sync_eduflow_people():
                     n=name, i=info, t=_now(), r=ref)[0]["id"]
             res["teachers_added"] += 1
         teacher_ids[(row["school_id"], row["id"])] = tid
-        grade = (row["grade_level"] or "").strip()
-        if grade and not q("SELECT 1 FROM nfc_teacher_homerooms WHERE teacher_id=:t LIMIT 1", t=tid):
-            q("INSERT INTO nfc_teacher_homerooms (teacher_id,class_name) VALUES (:t,:c)", t=tid, c=grade)
-            res["homerooms_added"] += 1
+        if not q("SELECT 1 FROM nfc_teacher_homerooms WHERE teacher_id=:t LIMIT 1", t=tid):
+            for grade in _split_grades(row["grade_level"]):   # قد يحوي أكثر من صف: «أ، ب»
+                q("INSERT INTO nfc_teacher_homerooms (teacher_id,class_name) VALUES (:t,:c)", t=tid, c=grade)
+                res["homerooms_added"] += 1
 
     subject_ids = {}
     for row in subjects:
         name = (row["name"] or "").strip()
         if not name:
             continue
-        class_name = (row["grade_level"] or "").strip()
+        class_name = _norm_class(row["grade_level"])
         found = q("SELECT id FROM nfc_subjects WHERE name=:n AND COALESCE(class_name,'')=:c LIMIT 1",
                   n=name, c=class_name)
         if found:
@@ -1061,15 +1117,15 @@ def _sync_eduflow_people():
             sid = q("INSERT INTO nfc_subjects (name,class_name) VALUES (:n,:c) RETURNING id",
                     n=name, c=class_name)[0]["id"]
             res["subjects_added"] += 1
-        subject_ids[(row["school_id"], name, class_name)] = sid
+        subject_ids[(row["school_id"], name, _norm_class(row["grade_level"]))] = sid
 
     for row in assignments:
         tid = teacher_ids.get((row["school_id"], row["teacher_id"]))
         if not tid:
             continue
         name = (row["subject_name"] or "").strip()
-        class_name = (row["grade_level"] or row["class_name"] or "").strip()
-        sid = subject_ids.get((row["school_id"], name, (row["grade_level"] or "").strip()))
+        class_name = _norm_class(row["grade_level"] or row["class_name"])
+        sid = subject_ids.get((row["school_id"], name, _norm_class(row["grade_level"])))
         if not sid:
             found = q("SELECT id FROM nfc_subjects WHERE name=:n AND COALESCE(class_name,'')=:c LIMIT 1",
                       n=name, c=class_name)
@@ -1348,7 +1404,7 @@ def _teacher_scan(teacher, subject_id=None, room_class=None):
     day, now = n.date().isoformat(), _now()
     open_s = _open_session(teacher["id"], day)
     if open_s:
-        if room_class and open_s["class_name"] != room_class:
+        if room_class and _ckey(open_s["class_name"]) != _ckey(room_class):
             return jsonify(error="لديك حصة مفتوحة لصف %s — سجّل الخروج من قارئ قاعة ذلك الصف"
                            % open_s["class_name"]), 400
         end = _session_end(open_s)
@@ -1366,7 +1422,7 @@ def _teacher_scan(teacher, subject_id=None, room_class=None):
     subs = _teacher_subjects(teacher["id"])
     if room_class:
         # القارئ مربوط بقاعة: تُختار مادة المعلم الخاصة بصف هذه القاعة تلقائياً
-        subs = [s for s in subs if (s.get("class_name") or "").strip() == room_class]
+        subs = [s for s in subs if _ckey(s.get("class_name")) == _ckey(room_class)]
         if not subs:
             return jsonify(error="هذا المعلم لا يدرّس أي مادة لقاعة %s" % room_class), 400
     if not subs:
@@ -1388,9 +1444,9 @@ def _teacher_scan(teacher, subject_id=None, room_class=None):
     cls = room_class or (chosen.get("class_name") or "").strip()
     if not cls:
         return jsonify(error="المادة «%s» غير مرتبطة بصف" % chosen["name"]), 400
-    busy = q("SELECT x.*, t.name AS teacher_name FROM nfc_sessions x JOIN nfc_teachers t ON t.id=x.teacher_id "
-             "WHERE x.class_name=:c AND x.att_date=:d AND x.checkout_time IS NULL ORDER BY x.id DESC LIMIT 1",
-             c=cls, d=day)
+    busy = [r for r in q("SELECT x.*, t.name AS teacher_name FROM nfc_sessions x JOIN nfc_teachers t ON t.id=x.teacher_id "
+                         "WHERE x.att_date=:d AND x.checkout_time IS NULL ORDER BY x.id DESC",
+                         d=day) if _ckey(r["class_name"]) == _ckey(cls)][:1]
     if busy:
         return jsonify(status="class_busy", teacher=teacher, subject=chosen, class_name=cls,
                        busy_teacher=busy[0]["teacher_name"])
@@ -1406,17 +1462,17 @@ def _student_scan(student, uid, room_class=None):
     st_cls = (student.get("class_name") or "").strip()
     if room_class:
         # القارئ موجود في قاعة صف معين: طالب صف آخر لا يُسجَّل هنا
-        if st_cls != room_class:
+        if _ckey(st_cls) != _ckey(room_class):
             return jsonify(status="wrong_class", student=student, class_name=room_class)
         cls = room_class
     else:
         cls = st_cls
     if not cls:
         return jsonify(status="no_class", student=student)
-    sess = q("SELECT x.*, t.name AS teacher_name, sb.name AS subject_name FROM nfc_sessions x "
-             "JOIN nfc_teachers t ON t.id=x.teacher_id JOIN nfc_subjects sb ON sb.id=x.subject_id "
-             "WHERE x.class_name=:c AND x.att_date=:d AND x.checkout_time IS NULL ORDER BY x.id DESC LIMIT 1",
-             c=cls, d=date.today().isoformat())
+    sess = [r for r in q("SELECT x.*, t.name AS teacher_name, sb.name AS subject_name FROM nfc_sessions x "
+                         "JOIN nfc_teachers t ON t.id=x.teacher_id JOIN nfc_subjects sb ON sb.id=x.subject_id "
+                         "WHERE x.att_date=:d AND x.checkout_time IS NULL ORDER BY x.id DESC",
+                         d=date.today().isoformat()) if _ckey(r["class_name"]) == _ckey(cls)][:1]
     if not sess:
         # المعلم لم يدخل بعد — لا يُسجَّل حضور الطالب
         return jsonify(status="no_session", student=student)
@@ -1461,7 +1517,7 @@ def _manual(student_id, session_id=None, subject_id=None, note=""):
         if not s:
             return jsonify(error="الحصة مغلقة أو غير موجودة"), 400
         s = s[0]
-        if st.get("class_name") != s["class_name"]:
+        if _ckey(st.get("class_name")) != _ckey(s["class_name"]):
             return jsonify(error="الطالب ليس من صف هذه الحصة"), 400
         subj, day = s["subject_id"], s["att_date"]
     elif subject_id:
