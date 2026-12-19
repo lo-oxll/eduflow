@@ -121,7 +121,7 @@ else:
 # allowed because the dashboards embed them; everything else is same-origin.
 _CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline'; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.sheetjs.com; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
     "img-src 'self' data:; "
     "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; "
@@ -349,7 +349,10 @@ def ensure_resource_scope(kind, resource_id):
     role = current_user.get('role')
 
     if role == 'student':
-        # Students may only address themselves
+        # Students may address themselves, and (read-only school-wide endpoints such as
+        # academic years / class averages) their own school - never another school.
+        if kind == 'school':
+            return ensure_school_scope(resource_id)
         if kind != 'student' or int(current_user.get('id')) != int(resource_id):
             return _scope_denied()
         return None
@@ -857,7 +860,7 @@ def student_login():
         'exp': datetime.datetime.utcnow() + datetime.timedelta(hours=24)
     }, JWT_SECRET, algorithm='HS256')
 
-    return jsonify({
+    resp = jsonify({
         'success': True,
         'token': token,
         'student': {
@@ -871,6 +874,9 @@ def student_login():
             'room': student['room'],
         }
     })
+    resp.set_cookie('eduflow_token', token, max_age=24 * 3600, httponly=True,
+                    samesite='Lax', path='/', secure=request.is_secure)
+    return resp
 
 @app.route('/api/schools', methods=['GET'])
 @roles_required('admin')
@@ -3198,7 +3204,7 @@ def cleanup_orphaned_data():
 # ============================================================================
 
 @app.route('/api/school/<int:school_id>/academic-years', methods=['GET'])
-@roles_required('admin', 'school')
+@roles_required('admin', 'school', 'teacher', 'student')
 @scoped
 def get_academic_years(school_id):
     """Get all academic years (now returns system-wide years for all schools)"""
@@ -3370,9 +3376,30 @@ def get_student_grades_by_year(student_id, academic_year_id):
 @scoped
 def update_student_grades_by_year(student_id, academic_year_id):
     """Update student grades for a specific academic year"""
-    data = request.json
-    grades = data.get('grades', {})
-    
+    data = request.get_json(silent=True)
+    grades = data.get('grades', {}) if isinstance(data, dict) else None
+    if not isinstance(grades, dict):
+        return jsonify({'error': 'grades must be an object keyed by subject name',
+                        'error_ar': 'صيغة الدرجات غير صحيحة'}), 400
+
+    # Same scale rules as /api/teacher/grades: 0-10 for elementary grades 1-4, else 0-100
+    student_row = _fetch_one('SELECT grade FROM students WHERE id = %s', (student_id,))
+    max_score = get_grade_scale((student_row or {}).get('grade'))['max_score']
+    score_fields = ('month1', 'month2', 'midterm', 'month3', 'month4', 'final')
+    for subject_name, subject_grades in grades.items():
+        if not isinstance(subject_grades, dict):
+            return jsonify({'error': 'Invalid grades for subject',
+                            'error_ar': f'درجات المادة غير صحيحة: {subject_name}'}), 400
+        for field in score_fields:
+            try:
+                value = int(subject_grades.get(field, 0) or 0)
+            except (TypeError, ValueError):
+                return jsonify({'error': f'{field} must be a number',
+                                'error_ar': 'الدرجة يجب أن تكون رقماً'}), 400
+            if value < 0 or value > max_score:
+                return jsonify({'error': f'{field} out of range',
+                                'error_ar': f'الدرجة يجب أن تكون بين 0 و {max_score}'}), 400
+
     pool = get_mysql_pool()
     if not pool:
         return jsonify({'error': 'Database connection failed', 'error_ar': 'فشل الاتصال بقاعدة البيانات'}), 500
