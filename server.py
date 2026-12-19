@@ -22,7 +22,7 @@ if CORE_DIR not in sys.path:
     sys.path.append(CORE_DIR)
 
 from database import init_db, enable_rls_on_public_tables, get_mysql_pool, get_unique_school_code, get_unique_teacher_code, get_teacher_subjects, get_teacher_students, assign_teacher_to_class, remove_teacher_from_class, get_teacher_class_assignments, get_class_teachers, get_school_teachers_with_assignments, get_school_teacher_class_assignments, get_database_info, group_concat_sql
-from security import setup_security
+from security import setup_security, neutralize_markup
 from performance import setup_performance_monitoring, register_performance_endpoints
 from cache import setup_cache
 from api_optimization import setup_api_optimization, field_selection, pagination
@@ -143,6 +143,20 @@ def _scrub_sensitive_payload(value):
     return value
 
 
+# Values that legitimately carry markup (SVG QR code for 2FA enrolment)
+_MARKUP_ALLOWED_KEYS = {'qr_code'}
+
+
+def _neutralize_payload(value, key=None):
+    if isinstance(value, str):
+        return value if key in _MARKUP_ALLOWED_KEYS else neutralize_markup(value)
+    if isinstance(value, dict):
+        return {k: _neutralize_payload(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_neutralize_payload(v, key) for v in value]
+    return value
+
+
 @app.after_request
 def add_security_headers(response):
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
@@ -153,12 +167,20 @@ def add_security_headers(response):
     if NODE_ENV == 'production' and (request.is_secure or request.headers.get('X-Forwarded-Proto') == 'https'):
         response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
 
-    # Some legacy queries use SELECT *; never let password hashes reach clients
-    if response.is_json:
+    # Some legacy queries use SELECT *; never let password hashes reach clients.
+    # Also neutralise markup characters in every string: the dashboards render API data
+    # with innerHTML, so rows saved before input sanitising existed could still run script.
+    if response.is_json and response.direct_passthrough is False:
         try:
             raw = response.get_data()
-            if any(k.encode() in raw for k in _SENSITIVE_RESPONSE_KEYS):
-                cleaned = json.dumps(_scrub_sensitive_payload(json.loads(raw)))
+            needs_scrub = any(k.encode() in raw for k in _SENSITIVE_RESPONSE_KEYS)
+            needs_markup = any(c in raw for c in (b'<', b'>', b"'", b'\\"', b'\\\\'))
+            if needs_scrub or needs_markup:
+                payload = json.loads(raw)
+                if needs_scrub:
+                    payload = _scrub_sensitive_payload(payload)
+                payload = _neutralize_payload(payload)
+                cleaned = json.dumps(payload)
                 response.set_data(cleaned)
                 response.headers['Content-Length'] = str(len(cleaned.encode('utf-8')))
         except Exception:
