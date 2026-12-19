@@ -141,7 +141,17 @@ def _school_id():
     if role == 'school':
         return int(u['id'])
     if role == 'teacher':
-        return int(u['school_id'])
+        if u.get('school_id') is not None:
+            return int(u['school_id'])
+        # توكن قديم بلا school_id: نقرأ المدرسة من قاعدة البيانات
+        conn = get_mysql_pool().get_connection()
+        try:
+            cur = conn.cursor(dictionary=True)
+            cur.execute('SELECT school_id FROM teachers WHERE id=%s', (u.get('id'),))
+            row = cur.fetchone()
+        finally:
+            conn.close()
+        return int(row['school_id']) if row else None
     sid = request.args.get('school_id') or (request.get_json(silent=True) or {}).get('school_id')
     return int(sid) if sid else None
 
