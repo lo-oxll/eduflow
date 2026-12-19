@@ -230,6 +230,24 @@ class AccountLockoutManager:
         
         return status
 
+_MARKUP_MAP = str.maketrans({'<': '\uff1c', '>': '\uff1e', '"': '\u201d', "'": '\u2019', '\\': '\uff3c'})
+_ANGLE_MAP = str.maketrans({'<': '\uff1c', '>': '\uff1e'})
+
+
+def neutralize_markup(value: str) -> str:
+    """Replace < > " ' \\ with look-alike characters so text can't inject HTML/JS.
+
+    Strings that are themselves JSON documents (e.g. detailed_scores) keep their
+    quotes and only lose angle brackets."""
+    if not isinstance(value, str) or not value:
+        return value
+    stripped = value.lstrip()
+    if stripped[:1] in ('{', '[') and stripped.rstrip()[-1:] in ('}', ']'):
+        return value.translate(_ANGLE_MAP)
+    return value.translate(_MARKUP_MAP)
+
+
+
 class InputSanitizer:
     """Input sanitization and validation utilities"""
     
@@ -276,9 +294,11 @@ class InputSanitizer:
                 attributes=InputSanitizer.ALLOWED_ATTRIBUTES,
                 strip=True
             )
-        # Plain text fields are stored verbatim: escaping here corrupted names,
-        # Arabic text and passwords. Output encoding is the frontend's job.
-        return value
+        # Plain text fields: HTML-escaping corrupted names/Arabic text, so instead the
+        # characters that can open a tag or break out of an attribute/JS string are swapped
+        # for visually identical look-alikes. The dashboards build much of their UI with
+        # innerHTML, so stored markup would otherwise execute (stored XSS).
+        return neutralize_markup(value)
     
     @staticmethod
     def sanitize_dict(data: Dict, allow_html_fields: List[str] = None) -> Dict:
@@ -807,5 +827,5 @@ def sanitize_input(allow_html_fields: List[str] = None):
 __all__ = [
     'RateLimiter', 'InputSanitizer', 'AuditLogger', 'TwoFactorAuth', 
     'AccountLockoutManager', 'SecurityMiddleware', 'get_security_middleware', 
-    'setup_security', 'rate_limit_exempt', 'sanitize_input'
+    'setup_security', 'rate_limit_exempt', 'sanitize_input', 'neutralize_markup'
 ]

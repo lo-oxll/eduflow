@@ -1414,7 +1414,7 @@ def generate_school_code():
     import random
     import string
     timestamp = str(int(time.time() * 1000))[-6:]
-    random_str = ''.join(random.choices(string.ascii_uppercase + string.digits, k=3))
+    random_str = ''.join(secrets.SystemRandom().choices(string.ascii_uppercase + string.digits, k=3))
     return f"SCH-{timestamp}-{random_str}"
 
 def get_unique_school_code():
@@ -1448,7 +1448,7 @@ def generate_teacher_code():
     # Use multiple entropy sources for maximum uniqueness
     timestamp_ns = str(int(time.time() * 1000000000))[-5:]  # Nanosecond timestamp
     timestamp_ms = str(int(time.time() * 1000))[-3:]       # Millisecond timestamp
-    random_part = ''.join(random.choices(string.ascii_uppercase + string.digits, k=4))
+    random_part = ''.join(secrets.SystemRandom().choices(string.ascii_uppercase + string.digits, k=4))
     
     # Add process-specific entropy
     process_entropy = str(hash(str(time.process_time())))[-2:]
@@ -1495,9 +1495,9 @@ def get_unique_teacher_code(school_id):
             attempts += 1
             
             if attempts > 100:
-                extra_random = ''.join(random.choices(string.ascii_uppercase + string.digits, k=2))
+                extra_random = ''.join(secrets.SystemRandom().choices(string.ascii_uppercase + string.digits, k=2))
                 timestamp = str(int(time.time() * 1000000000))[-5:]
-                additional_random = ''.join(random.choices(string.ascii_uppercase + string.digits, k=2))
+                additional_random = ''.join(secrets.SystemRandom().choices(string.ascii_uppercase + string.digits, k=2))
                 code = f"TCHR-{timestamp}-{extra_random}{additional_random}"
             
             if attempts % 100 == 0:
