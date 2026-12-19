@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>جدول الحصص — EduFlow</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--text:#1e293b;--muted:#64748b;--line:#e2e8f0;--pri:#2563eb;--pri2:#1d4ed8;--ok:#16a34a;--bad:#dc2626;--warn:#d97706;--soft:#eff6ff}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Cairo',Tahoma,sans-serif;background:var(--bg);color:var(--text)}
+header{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;padding:.9rem 1.2rem;display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+header h1{font-size:1.2rem;margin:0;flex:1}
+header a,header button{color:#fff;background:rgba(255,255,255,.18);border:0;border-radius:8px;padding:.45rem .9rem;text-decoration:none;cursor:pointer;font:inherit;font-size:.9rem}
+main{max-width:1200px;margin:1rem auto;padding:0 .8rem 3rem}
+.tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem}
+.tab{padding:.55rem 1.1rem;border-radius:10px;background:var(--card);border:1px solid var(--line);cursor:pointer;font-weight:600}
+.tab.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem;margin-bottom:1rem}
+.card h2{margin:0 0 .8rem;font-size:1.05rem}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:end;margin-bottom:.7rem}
+label{font-size:.82rem;color:var(--muted);display:block;margin-bottom:.2rem}
+select,input{font:inherit;padding:.45rem .6rem;border:1px solid var(--line);border-radius:8px;background:#fff;min-width:0}
+input[type=number]{width:80px} input[type=time]{width:120px}
+button.b{font:inherit;border:0;border-radius:9px;padding:.5rem 1rem;cursor:pointer;background:var(--pri);color:#fff;font-weight:600}
+button.b:hover{background:var(--pri2)} button.b.g{background:#e2e8f0;color:var(--text)} button.b.r{background:var(--bad)} button.b.ok{background:var(--ok)} button.b.s{padding:.3rem .7rem;font-size:.85rem}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid var(--line);padding:.4rem .5rem;text-align:center;font-size:.88rem}
+th{background:var(--soft)}
+.grid td.cell{min-width:120px;height:62px;cursor:pointer;vertical-align:middle}
+.grid td.cell:hover{background:#f8fafc}
+.cell .s{font-weight:700}.cell .t{color:var(--muted);font-size:.78rem}
+.cell.lock{background:#fffbeb}
+.pt{font-size:.75rem;color:var(--muted)}
+.msg{padding:.6rem .8rem;border-radius:10px;margin:.5rem 0;font-size:.9rem}
+.msg.ok{background:#dcfce7;color:#166534}.msg.bad{background:#fee2e2;color:#991b1b}.msg.warn{background:#fef3c7;color:#92400e}
+.chips{display:flex;gap:.3rem}
+.chip{padding:.25rem .65rem;border-radius:999px;border:1px solid var(--line);cursor:pointer;font-size:.82rem;background:#fff}
+.chip.present.on{background:var(--ok);color:#fff;border-color:var(--ok)}
+.chip.absent.on{background:var(--bad);color:#fff;border-color:var(--bad)}
+.chip.late.on{background:var(--warn);color:#fff;border-color:var(--warn)}
+.chip.excused.on{background:#6366f1;color:#fff;border-color:#6366f1}
+.lesson{display:flex;align-items:center;gap:.8rem;padding:.7rem;border:1px solid var(--line);border-radius:12px;margin-bottom:.5rem;flex-wrap:wrap}
+.lesson .n{background:var(--pri);color:#fff;border-radius:50%;width:34px;height:34px;display:grid;place-items:center;font-weight:700}
+.lesson .i{flex:1;min-width:150px}
+.pill{font-size:.78rem;padding:.15rem .55rem;border-radius:999px;background:#e2e8f0}
+.pill.ok{background:#dcfce7;color:#166534}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.5);display:none;align-items:center;justify-content:center;z-index:50;padding:1rem}
+.modal.on{display:flex}.modal .box{background:#fff;border-radius:14px;padding:1.2rem;max-width:560px;width:100%;max-height:90vh;overflow:auto}
+.hide{display:none!important}
+.ab{background:#fee2e2}.pr{background:#dcfce7}.lt{background:#fef3c7}.ex{background:#e0e7ff}
+@media print{header,.tabs,.noprint,.card>h2+.row{display:none!important}body{background:#fff}.card{border:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1><i class="fas fa-calendar-alt"></i> جدول الحصص</h1>
+  <span id="who"></span>
+  <a href="#" id="back"><i class="fas fa-arrow-right"></i> رجوع</a>
+</header>
+<main>
+  <div class="card hide" id="adminPick"><label>المدرسة (للمدير)</label><select id="schoolSel"></select></div>
+  <div class="tabs" id="tabs"></div>
+
+  <!-- الجدول -->
+  <section id="p-grid" class="hide">
+    <div class="card">
+      <h2>إنشاء الجدول تلقائياً</h2>
+      <div class="row">
+        <button class="b" id="genBtn"><i class="fas fa-magic"></i> إنشاء الجدول</button>
+        <label style="display:flex;gap:.3rem;align-items:center;margin:0"><input type="checkbox" id="keepLocked" checked> الإبقاء على الحصص المثبّتة</label>
+        <button class="b g" id="clearBtn"><i class="fas fa-trash"></i> مسح الجدول</button>
+        <button class="b g" onclick="window.print()"><i class="fas fa-print"></i> طباعة</button>
+        <button class="b ok" id="nfcBtn" title="ينسخ الجدول إلى وحدة حضور البطاقات"><i class="fas fa-id-card"></i> ربط مع حضور البطاقات</button>
+      </div>
+      <div id="genMsg"></div>
+    </div>
+    <div class="card">
+      <div class="row noprint">
+        <div><label>عرض حسب</label><select id="viewMode"><option value="class">الشعبة</option><option value="teacher">المعلم</option></select></div>
+        <div><label id="viewLbl">الشعبة</label><select id="viewSel"></select></div>
+        <span class="pt">اضغط على أي خانة لتعديلها أو تثبيتها — يمنع النظام أي تداخل.</span>
+      </div>
+      <div class="scroll"><table class="grid" id="grid"></table></div>
+    </div>
+  </section>
+
+  <!-- المتطلبات -->
+  <section id="p-req" class="hide">
+    <div class="card">
+      <h2>الشعب</h2>
+      <div class="row">
+        <button class="b" id="impBtn"><i class="fas fa-download"></i> استيراد الشعب من الطلاب</button>
+        <div><label>المرحلة</label><input id="newGrade" placeholder="الأول الابتدائي"></div>
+        <div><label>الشعبة</label><input id="newSec" placeholder="أ" style="width:90px"></div>
+        <button class="b g" id="addClsBtn"><i class="fas fa-plus"></i> إضافة</button>
+      </div>
+      <div id="clsList"></div>
+    </div>
+    <div class="card">
+      <h2>المواد والمعلمون وعدد الحصص أسبوعياً</h2>
+      <div class="row">
+        <div><label>الحصص الافتراضية للمادة</label><input type="number" id="defN" value="3" min="1" max="10"></div>
+        <button class="b" id="autoBtn"><i class="fas fa-wand-magic-sparkles"></i> تعبئة تلقائية لكل الشعب</button>
+        <div><label>تصفية الشعبة</label><select id="reqCls"></select></div>
+      </div>
+      <div id="autoMsg"></div>
+      <div class="scroll"><table id="reqTbl"></table></div>
+      <div class="pt" id="reqSum"></div>
+    </div>
+  </section>
+
+  <!-- الإعدادات -->
+  <section id="p-set" class="hide">
+    <div class="card">
+      <h2>أيام الدوام</h2>
+      <div class="row" id="daysBox"></div>
+      <div class="row">
+        <div><label>أقصى تكرار للمادة الواحدة في اليوم للشعبة</label><input type="number" id="maxSame" min="1" max="6"></div>
+        <div><label>أقصى حصص للمعلم في اليوم</label><input type="number" id="maxTeach" min="1" max="12"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>أوقات الحصص</h2>
+      <div class="scroll"><table id="perTbl"></table></div>
+      <div class="row" style="margin-top:.7rem">
+        <button class="b g" id="addPer"><i class="fas fa-plus"></i> إضافة حصة</button>
+        <button class="b" id="saveSet"><i class="fas fa-save"></i> حفظ الإعدادات</button>
+      </div>
+      <div id="setMsg"></div>
+    </div>
+  </section>
+
+  <!-- حضور الحصص (للمدير) -->
+  <section id="p-att" class="hide">
+    <div class="card">
+      <h2>حضور الحصص لشعبة</h2>
+      <div class="row">
+        <div><label>الشعبة</label><select id="attCls"></select></div>
+        <div><label>التاريخ</label><input type="date" id="attDate"></div>
+        <button class="b" id="attGo">عرض</button>
+      </div>
+      <div class="scroll"><table id="attTbl"></table></div>
+    </div>
+  </section>
+
+  <!-- المعلم -->
+  <section id="p-my" class="hide">
+    <div class="card">
+      <h2>حصصي</h2>
+      <div class="row"><div><label>التاريخ</label><input type="date" id="myDate"></div><span id="myDay" class="pill"></span></div>
+      <div id="myList"></div>
+    </div>
+    <div class="card">
+      <h2>جدولي الأسبوعي</h2>
+      <div class="scroll"><table class="grid" id="myGrid"></table></div>
+    </div>
+  </section>
+</main>
+
+<!-- نافذة تعديل خانة -->
+<div class="modal" id="cellModal"><div class="box">
+  <h3 id="cmTitle" style="margin-top:0"></h3>
+  <div class="row"><div style="flex:1"><label>المادة</label><select id="cmSubj" style="width:100%"></select></div></div>
+  <div class="row"><div style="flex:1"><label>المعلم</label><select id="cmTeach" style="width:100%"></select></div></div>
+  <label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="cmLock" checked> تثبيت الحصة (تبقى عند إعادة إنشاء الجدول)</label>
+  <div id="cmMsg"></div>
+  <div class="row" style="margin-top:.8rem">
+    <button class="b" id="cmSave">حفظ</button>
+    <button class="b r" id="cmDel">حذف الحصة</button>
+    <button class="b g" onclick="closeM('cellModal')">إغلاق</button>
+  </div>
+</div></div>
+
+<!-- نافذة حضور الحصة -->
+<div class="modal" id="attModal"><div class="box">
+  <h3 id="amTitle" style="margin-top:0"></h3>
+  <div class="row"><button class="b g s" id="amAll">تحديد الكل حاضر</button></div>
+  <div id="amList"></div>
+  <div id="amMsg"></div>
+  <div class="row" style="margin-top:.8rem"><button class="b ok" id="amSave"><i class="fas fa-check"></i> حفظ الحضور</button><button class="b g" onclick="closeM('attModal')">إغلاق</button></div>
+</div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DAY = {0:'الاثنين',1:'الثلاثاء',2:'الأربعاء',3:'الخميس',4:'الجمعة',5:'السبت',6:'الأحد'};
+const DAY_ORDER = [6,0,1,2,3,4,5];
+const STAT = {present:'حاضر',absent:'غائب',late:'متأخر',excused:'مجاز'};
+
+// ---------- auth ----------
+function parseJwt(t){ try{ return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))); }catch(e){ return null; } }
+const forceTeacher = new URLSearchParams(location.search).get('as') === 'teacher';
+let token = forceTeacher ? localStorage.getItem('teacher_token') : (localStorage.getItem('token') || localStorage.getItem('teacher_token'));
+const me = token ? parseJwt(token) : null;
+if (!me || (me.exp && me.exp*1000 < Date.now())) { alert('سجّل الدخول أولاً'); location.href = '/'; }
+const ROLE = me && me.role;
+let schoolId = ROLE === 'admin' ? null : undefined;
+$('back').href = ROLE === 'teacher' ? '/teacher-portal.html' : (ROLE === 'admin' ? '/admin-dashboard.html' : '/school-dashboard.html');
+$('who').textContent = me && (me.name || '');
+
+async function api(path, opt = {}) {
+  let url = '/api/timetable' + path;
+  if (ROLE === 'admin' && schoolId) url += (url.includes('?') ? '&' : '?') + 'school_id=' + schoolId;
+  const r = await fetch(url, {method: opt.method || 'GET', headers: {'Content-Type':'application/json','Authorization':'Bearer '+token},
+    body: opt.body ? JSON.stringify(ROLE==='admin' && schoolId ? {...opt.body, school_id: schoolId} : opt.body) : undefined});
+  let j = {}; try { j = await r.json(); } catch(e){}
+  if (!r.ok) { const e = new Error(j.error_ar || j.error || 'خطأ'); e.status = r.status; throw e; }
+  return j;
+}
+const msg = (el, t, k='ok') => { $(el).innerHTML = t ? `<div class="msg ${k}">${t}</div>` : ''; };
+const openM = id => $(id).classList.add('on');
+function closeM(id){ $(id).classList.remove('on'); }
+
+// ---------- state ----------
+let S = null, CLASSES = [], SLOTS = [], REQ = null, TEACHERS = [];
+
+async function loadSettings(){ S = (await api('/settings')).settings; }
+async function loadClasses(){ CLASSES = (await api('/classes')).classes; }
+async function loadSlots(){ const j = await api('/slots'); SLOTS = j.slots; S = j.settings; }
+async function loadReq(){ REQ = await api('/requirements'); TEACHERS = REQ.teachers; }
+const clsName = c => `${c.grade_level} / ${c.section}`;
+
+// ---------- tabs ----------
+const TABS_ADMIN = [['grid','الجدول','fa-table'],['req','الشعب والمواد','fa-layer-group'],['set','الإعدادات','fa-gear'],['att','حضور الحصص','fa-user-check']];
+const TABS_TEACHER = [['my','حصصي والحضور','fa-chalkboard-teacher']];
+function showTab(k){
+  document.querySelectorAll('main > section').forEach(s => s.classList.add('hide'));
+  $('p-'+k).classList.remove('hide');
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.k === k));
+  ({grid:initGrid, req:initReq, set:initSet, att:initAtt, my:initMy})[k]();
+}
+function buildTabs(){
+  const list = ROLE === 'teacher' ? TABS_TEACHER : TABS_ADMIN;
+  $('tabs').innerHTML = list.map(([k,t,i]) => `<div class="tab" data-k="${k}"><i class="fas ${i}"></i> ${t}</div>`).join('');
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => showTab(t.dataset.k));
+  showTab(list[0][0]);
+}
+
+// ---------- grid ----------
+function periodTimes(n){ const p = S.periods.find(x => x.n === n); return p ? `${p.start}–${p.end}` : ''; }
+function days(){ return DAY_ORDER.filter(d => S.days.includes(d)); }
+
+function drawGrid(tableEl, slots, opts){
+  let h = '<tr><th>الحصة</th>' + days().map(d => `<th>${DAY[d]}</th>`).join('') + '</tr>';
+  for (const p of S.periods){
+    h += `<tr><th>${p.n}<div class="pt">${p.start}–${p.end}</div></th>`;
+    for (const d of days()){
+      const s = slots.find(x => x.day === d && x.period === p.n);
+      const attrs = opts.edit ? `data-d="${d}" data-p="${p.n}"` : '';
+      h += s ? `<td class="cell ${s.locked?'lock':''}" ${attrs}><div class="s">${esc(s.subject_name)}${s.locked?' <i class="fas fa-thumbtack" style="font-size:.7rem"></i>':''}</div><div class="t">${esc(opts.byTeacher ? s.grade_level+' '+s.section : s.teacher_name)}</div></td>`
+             : `<td class="cell" ${attrs}></td>`;
+    }
+    h += '</tr>';
+  }
+  tableEl.innerHTML = h;
+}
+
+async function initGrid(){
+  await Promise.all([loadClasses(), loadSlots(), loadReq()]);
+  fillViewSel(); renderGrid();
+}
+function fillViewSel(){
+  const mode = $('viewMode').value, prev = $('viewSel').value;
+  $('viewLbl').textContent = mode === 'class' ? 'الشعبة' : 'المعلم';
+  $('viewSel').innerHTML = mode === 'class'
+    ? CLASSES.map(c => `<option value="${c.id}">${esc(clsName(c))}</option>`).join('')
+    : TEACHERS.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  if (prev) $('viewSel').value = prev;
+}
+function renderGrid(){
+  const mode = $('viewMode').value, id = +$('viewSel').value;
+  if (!id) { $('grid').innerHTML = '<tr><td>لا توجد شعب/معلمون بعد. أضف الشعب من تبويب «الشعب والمواد».</td></tr>'; return; }
+  const sl = SLOTS.filter(s => mode === 'class' ? s.class_id === id : s.teacher_id === id);
+  drawGrid($('grid'), sl, {edit: mode === 'class', byTeacher: mode === 'teacher'});
+}
+$('viewMode').onchange = () => { fillViewSel(); renderGrid(); };
+$('viewSel').onchange = renderGrid;
+$('grid').onclick = e => {
+  const td = e.target.closest('td.cell[data-d]'); if (!td) return;
+  openCell(+$('viewSel').value, +td.dataset.d, +td.dataset.p);
+};
+
+$('genBtn').onclick = async () => {
+  $('genBtn').disabled = true; msg('genMsg', 'جارٍ إنشاء الجدول…', 'warn');
+  try {
+    const r = await api('/generate', {method:'POST', body:{keep_locked: $('keepLocked').checked, seconds: 5}});
+    let m = `تم وضع <b>${r.placed}</b> حصة من أصل <b>${r.requested}</b> بدون أي تداخل.`;
+    let kind = r.unplaced.length ? 'warn' : 'ok';
+    if (r.problems.length) m += '<br>⚠ ' + r.problems.map(esc).join('<br>⚠ ');
+    if (r.unplaced.length) m += '<br>لم تُوضع: ' + r.unplaced.map(u => `${esc(u.subject)} (${esc(u.class)}) × ${u.missing}`).join('، ') +
+      '<br>الحل: قلّل الحصص الأسبوعية، أو أضف معلماً للمادة، أو زد أيام/حصص الدوام.';
+    msg('genMsg', m, kind);
+    await loadSlots(); renderGrid();
+  } catch(e){ msg('genMsg', esc(e.message), 'bad'); }
+  $('genBtn').disabled = false;
+};
+$('clearBtn').onclick = async () => {
+  if (!confirm('مسح كل الحصص؟')) return;
+  await api('/clear', {method:'POST', body:{only_unlocked: $('keepLocked').checked}}); await loadSlots(); renderGrid(); msg('genMsg','');
+};
+$('nfcBtn').onclick = async () => {
+  try { const r = await api('/sync-nfc', {method:'POST', body:{}}); msg('genMsg', `تم نسخ ${r.added} حصة إلى وحدة حضور البطاقات.`); }
+  catch(e){ msg('genMsg', esc(e.message), 'bad'); }
+};
+
+// edit cell
+let cell = null;
+function openCell(cid, day, period){
+  const c = CLASSES.find(x => x.id === cid); const cur = SLOTS.find(s => s.class_id === cid && s.day === day && s.period === period);
+  cell = {cid, day, period, cur};
+  $('cmTitle').textContent = `${clsName(c)} — ${DAY[day]} — الحصة ${period} (${periodTimes(period)})`;
+  const reqs = REQ.requirements.filter(r => r.class_id === cid);
+  $('cmSubj').innerHTML = reqs.map(r => `<option value="${r.subject_id}" data-t="${r.teacher_id||''}">${esc(r.subject_name)}</option>`).join('');
+  if (cur) $('cmSubj').value = cur.subject_id;
+  fillTeach(cur && cur.teacher_id);
+  $('cmDel').classList.toggle('hide', !cur); msg('cmMsg',''); openM('cellModal');
+}
+function fillTeach(sel){
+  const sid = +$('cmSubj').value; const r = REQ.requirements.find(x => x.class_id === cell.cid && x.subject_id === sid);
+  const opts = (r && r.teacher_options.length) ? r.teacher_options : TEACHERS;
+  $('cmTeach').innerHTML = opts.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  const want = sel || (r && r.teacher_id); if (want) $('cmTeach').value = want;
+}
+$('cmSubj').onchange = () => fillTeach();
+$('cmSave').onclick = async () => {
+  try {
+    await api('/slot', {method:'POST', body:{class_id:cell.cid, day:cell.day, period:cell.period, subject_id:+$('cmSubj').value, teacher_id:+$('cmTeach').value, locked:$('cmLock').checked}});
+    closeM('cellModal'); await loadSlots(); renderGrid();
+  } catch(e){ msg('cmMsg', esc(e.message), 'bad'); }
+};
+$('cmDel').onclick = async () => { await api('/slot/'+cell.cur.id, {method:'DELETE'}); closeM('cellModal'); await loadSlots(); renderGrid(); };
+
+// ---------- requirements ----------
+async function initReq(){ await Promise.all([loadClasses(), loadReq()]); drawClasses(); drawReq(); }
+function drawClasses(){
+  $('clsList').innerHTML = CLASSES.length ? CLASSES.map(c => `<span class="pill" style="margin:.15rem;display:inline-block">${esc(clsName(c))} <a href="#" data-del="${c.id}" style="color:var(--bad);text-decoration:none">✕</a></span>`).join('')
+    : '<div class="pt">لا توجد شعب. استورد من الطلاب أو أضفها يدوياً.</div>';
+  const prev = $('reqCls').value;
+  $('reqCls').innerHTML = '<option value="">الكل</option>' + CLASSES.map(c => `<option value="${c.id}">${esc(clsName(c))}</option>`).join('');
+  $('reqCls').value = prev;
+}
+$('clsList').onclick = async e => { const a = e.target.closest('[data-del]'); if (!a) return; e.preventDefault();
+  if (!confirm('حذف الشعبة مع جدولها؟')) return; await api('/classes/'+a.dataset.del, {method:'DELETE'}); await initReq(); };
+$('impBtn').onclick = async () => { const r = await api('/classes/import', {method:'POST', body:{}}); msg('autoMsg', `أُضيفت ${r.added} شعبة من الطلاب.`); await initReq(); };
+$('addClsBtn').onclick = async () => {
+  try { await api('/classes', {method:'POST', body:{grade_level:$('newGrade').value, section:$('newSec').value}}); $('newGrade').value=$('newSec').value=''; await initReq(); }
+  catch(e){ msg('autoMsg', esc(e.message), 'bad'); }
+};
+$('autoBtn').onclick = async () => {
+  const r = await api('/requirements/auto', {method:'POST', body:{weekly_periods:+$('defN').value||3}});
+  let m = `أُضيف ${r.added} ربط (مادة/شعبة).`; if (r.without_teacher.length) m += '<br>بدون معلم (اربطهم بمادة من «تعيين المعلمين»): ' + r.without_teacher.map(esc).join('، ');
+  msg('autoMsg', m, r.without_teacher.length ? 'warn' : 'ok'); await loadReq(); drawReq();
+};
+$('reqCls').onchange = drawReq;
+function drawReq(){
+  const f = +$('reqCls').value;
+  const rows = REQ.requirements.filter(r => !f || r.class_id === f);
+  let h = '<tr><th>الشعبة</th><th>المادة</th><th>المعلم</th><th>حصص/أسبوع</th><th></th></tr>';
+  for (const r of rows){
+    const c = CLASSES.find(x => x.id === r.class_id); if (!c) continue;
+    const opts = (r.teacher_options.length ? r.teacher_options : TEACHERS);
+    h += `<tr><td>${esc(clsName(c))}</td><td>${esc(r.subject_name)}</td>
+      <td><select data-t="${r.id}"><option value="">— بدون —</option>${opts.map(t => `<option value="${t.id}" ${t.id===r.teacher_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></td>
+      <td><input type="number" min="0" max="12" value="${r.weekly_periods}" data-n="${r.id}"></td>
+      <td><button class="b r s" data-x="${r.id}">حذف</button></td></tr>`;
+  }
+  $('reqTbl').innerHTML = rows.length ? h : '<tr><td>اضغط «تعبئة تلقائية» بعد إضافة الشعب والمواد.</td></tr>';
+  const cap = S ? 0 : 0; const per = {}; REQ.requirements.forEach(r => per[r.class_id] = (per[r.class_id]||0) + r.weekly_periods);
+  $('reqSum').textContent = CLASSES.filter(c => !f || c.id === f).map(c => `${clsName(c)}: ${per[c.id]||0} حصة`).join(' • ');
+}
+$('reqTbl').onchange = async e => {
+  const t = e.target; const id = t.dataset.t || t.dataset.n; if (!id) return;
+  const body = t.dataset.t ? {teacher_id: t.value ? +t.value : null} : {weekly_periods: +t.value};
+  try { await api('/requirements/'+id, {method:'PUT', body}); await loadReq(); drawReq(); } catch(er){ alert(er.message); }
+};
+$('reqTbl').onclick = async e => { const b = e.target.closest('[data-x]'); if (!b) return; await api('/requirements/'+b.dataset.x, {method:'DELETE'}); await loadReq(); drawReq(); };
+
+// ---------- settings ----------
+let periodsDraft = [];
+async function initSet(){
+  await loadSettings();
+  $('daysBox').innerHTML = DAY_ORDER.map(d => `<label style="display:flex;gap:.3rem;align-items:center;margin:0 .6rem 0 0;color:var(--text)"><input type="checkbox" data-day="${d}" ${S.days.includes(d)?'checked':''}> ${DAY[d]}</label>`).join('');
+  $('maxSame').value = S.max_same_subject_per_day; $('maxTeach').value = S.max_teacher_per_day;
+  periodsDraft = S.periods.map(p => ({...p})); drawPer();
+}
+function drawPer(){
+  $('perTbl').innerHTML = '<tr><th>#</th><th>من</th><th>إلى</th><th>المدة</th><th></th></tr>' + periodsDraft.map((p,i) => {
+    const m = (+p.end.slice(0,2))*60 + (+p.end.slice(3)) - (+p.start.slice(0,2))*60 - (+p.start.slice(3));
+    return `<tr><td>${i+1}</td><td><input type="time" value="${p.start}" data-i="${i}" data-f="start"></td><td><input type="time" value="${p.end}" data-i="${i}" data-f="end"></td><td>${m} د</td><td><button class="b r s" data-rm="${i}">✕</button></td></tr>`;
+  }).join('');
+}
+$('perTbl').onchange = e => { const t = e.target; if (t.dataset.f) { periodsDraft[+t.dataset.i][t.dataset.f] = t.value; drawPer(); } };
+$('perTbl').onclick = e => { const b = e.target.closest('[data-rm]'); if (b){ periodsDraft.splice(+b.dataset.rm,1); drawPer(); } };
+$('addPer').onclick = () => {
+  const last = periodsDraft[periodsDraft.length-1] || {end:'07:55'};
+  const [h,m] = last.end.split(':').map(Number); const s = h*60+m+5, e = s+45; const f = x => String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0');
+  periodsDraft.push({start:f(s), end:f(e)}); drawPer();
+};
+$('saveSet').onclick = async () => {
+  try {
+    await api('/settings', {method:'PUT', body:{days:[...document.querySelectorAll('[data-day]:checked')].map(x => +x.dataset.day), periods:periodsDraft,
+      max_same_subject_per_day:+$('maxSame').value, max_teacher_per_day:+$('maxTeach').value}});
+    msg('setMsg','تم الحفظ. أعد إنشاء الجدول ليتوافق مع الأوقات الجديدة.'); await loadSettings();
+  } catch(e){ msg('setMsg', esc(e.message), 'bad'); }
+};
+
+// ---------- attendance (admin) ----------
+async function initAtt(){
+  await loadClasses();
+  $('attCls').innerHTML = CLASSES.map(c => `<option value="${c.id}">${esc(clsName(c))}</option>`).join('');
+  if (!$('attDate').value) $('attDate').value = new Date().toISOString().slice(0,10);
+}
+$('attGo').onclick = async () => {
+  const j = await api(`/attendance/report?class_id=${$('attCls').value}&date=${$('attDate').value}`);
+  const cls = {present:'pr',absent:'ab',late:'lt',excused:'ex'};
+  let h = '<tr><th>الطالب</th>' + j.periods.map(p => `<th>${p.n}</th>`).join('') + '</tr>';
+  h += j.students.map(s => `<tr><td style="text-align:right">${esc(s.full_name)}</td>` + j.periods.map(p => { const st = s.periods[p.n]; return `<td class="${st?cls[st]:''}">${st?STAT[st]:'—'}</td>`; }).join('') + '</tr>').join('');
+  $('attTbl').innerHTML = j.students.length ? h : '<tr><td>لا يوجد طلاب في هذه الشعبة.</td></tr>';
+};
+
+// ---------- teacher ----------
+async function initMy(){
+  await loadSettings();
+  if (!$('myDate').value) $('myDate').value = new Date().toISOString().slice(0,10);
+  loadMy();
+  const j = await api('/slots?mine=1'); S = j.settings; drawGrid($('myGrid'), j.slots, {edit:false, byTeacher:true});
+}
+$('myDate').onchange = loadMy;
+async function loadMy(){
+  const j = await api('/my/today?date=' + $('myDate').value);
+  $('myDay').textContent = j.day_name;
+  $('myList').innerHTML = j.slots.length ? j.slots.map(s => `<div class="lesson"><div class="n">${s.period}</div>
+    <div class="i"><b>${esc(s.subject_name)}</b> — ${esc(s.grade_level)} ${esc(s.section)}<div class="pt">${s.start} – ${s.end}</div></div>
+    ${s.taken ? `<span class="pill ok">سُجّل: ${Object.entries(s.attendance).map(([k,v]) => STAT[k]+' '+v).join('، ')}</span>` : '<span class="pill">لم يُسجَّل</span>'}
+    <button class="b s" data-c="${s.class_id}" data-p="${s.period}" data-l="${esc(s.subject_name)} — ${esc(s.grade_level)} ${esc(s.section)}"><i class="fas fa-user-check"></i> تسجيل الحضور</button></div>`).join('')
+    : '<div class="pt">لا توجد حصص لك في هذا اليوم.</div>';
+}
+$('myList').onclick = e => { const b = e.target.closest('button[data-c]'); if (b) openAtt(+b.dataset.c, +b.dataset.p, b.dataset.l); };
+
+let att = null;
+async function openAtt(cid, period, label){
+  try {
+    const date = $('myDate').value || new Date().toISOString().slice(0,10);
+    const j = await api(`/period/roster?class_id=${cid}&period=${period}&date=${date}`);
+    att = {cid, period, date, students: j.students.map(s => ({id:s.id, name:s.full_name, status:s.status || 'present'}))};
+    $('amTitle').textContent = `${label} — الحصة ${period} — ${date}`; msg('amMsg','');
+    drawAtt(); openM('attModal');
+  } catch(e){ alert(e.message); }
+}
+function drawAtt(){
+  $('amList').innerHTML = att.students.length ? att.students.map((s,i) => `<div class="lesson" style="padding:.4rem .6rem"><div class="i">${esc(s.name)}</div><div class="chips">` +
+    Object.keys(STAT).map(k => `<span class="chip ${k} ${s.status===k?'on':''}" data-i="${i}" data-k="${k}">${STAT[k]}</span>`).join('') + '</div></div>').join('')
+    : '<div class="pt">لا يوجد طلاب مسجّلون في هذه الشعبة (تأكد من مرحلة الطالب والشعبة).</div>';
+}
+$('amList').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; att.students[+c.dataset.i].status = c.dataset.k; drawAtt(); };
+$('amAll').onclick = () => { att.students.forEach(s => s.status = 'present'); drawAtt(); };
+$('amSave').onclick = async () => {
+  try {
+    const r = await api('/period/attendance', {method:'POST', body:{class_id:att.cid, period:att.period, date:att.date, records:att.students.map(s => ({student_id:s.id, status:s.status}))}});
+    msg('amMsg', `تم حفظ حضور ${r.saved} طالب وتحديث الحضور اليومي.`); loadMy();
+  } catch(e){ msg('amMsg', esc(e.message), 'bad'); }
+};
+
+// ---------- boot ----------
+(async function(){
+  try {
+    if (ROLE === 'admin') {
+      const r = await fetch('/api/schools', {headers:{'Authorization':'Bearer '+token}}); const j = await r.json();
+      const list = j.schools || j.data || j || [];
+      $('adminPick').classList.remove('hide');
+      $('schoolSel').innerHTML = list.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+      schoolId = +$('schoolSel').value;
+      $('schoolSel').onchange = () => { schoolId = +$('schoolSel').value; buildTabs(); };
+    }
+    await loadSettings(); buildTabs();
+    if (location.hash === '#att' && ROLE !== 'teacher') showTab('att');
+  } catch(e){ alert(e.message); }
+})();
+</script>
+</body>
+</html>
