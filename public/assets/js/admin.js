@@ -117,12 +117,12 @@ function renderSchoolsTable() {
     // Check if schools is an array
     if (!Array.isArray(schools)) {
         console.error('Schools is not an array:', schools);
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 2rem;">لا توجد مدارس مسجلة</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 2rem;">لا توجد مدارس مسجلة</td></tr>';
         return;
     }
 
     if (schools.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 2rem;">لا توجد مدارس مسجلة</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 2rem;">لا توجد مدارس مسجلة</td></tr>';
         return;
     }
 
@@ -160,6 +160,19 @@ function renderSchoolsTable() {
                     <i class="fas fa-layer-group"></i>
                 </button>
             </td>
+            <td class="pw-cell">
+                <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+                    <input type="text" id="pw-${school.id}" dir="ltr" autocomplete="off" spellcheck="false"
+                           placeholder="كلمة مرور جديدة" aria-label="كلمة مرور المدرسة الجديدة" style="width:140px">
+                    <button type="button" class="action-btn btn-info" onclick="generateSchoolPassword(${school.id})" title="توليد كلمة مرور">
+                        <i class="fas fa-dice"></i>
+                    </button>
+                    <button type="button" class="action-btn btn-save" onclick="setSchoolPassword(${school.id})" title="حفظ كلمة المرور">
+                        <i class="fas fa-key"></i>
+                    </button>
+                </div>
+                <div id="pwres-${school.id}" class="pw-result"></div>
+            </td>
             <td>
                 <button class="action-btn btn-save" onclick="saveSchool(${school.id})">
                     <i class="fas fa-save"></i>
@@ -170,6 +183,51 @@ function renderSchoolsTable() {
             </td>
         </tr>
     `).join('');
+}
+
+// توليد كلمة مرور عشوائية لحساب المدرسة
+function generateSchoolPassword(id) {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    const buf = new Uint32Array(12);
+    crypto.getRandomValues(buf);
+    let pw = '';
+    for (let i = 0; i < buf.length; i++) pw += chars[buf[i] % chars.length];
+    const input = document.getElementById(`pw-${id}`);
+    if (input) input.value = pw;
+}
+
+// تعيين كلمة مرور لحساب المدرسة (تُخزَّن مشفّرة ولا يمكن عرضها لاحقاً)
+async function setSchoolPassword(id) {
+    const input = document.getElementById(`pw-${id}`);
+    const out = document.getElementById(`pwres-${id}`);
+    if (!input || !out) return;
+    const password = input.value.trim();
+    out.textContent = '';
+    if (password.length < 8) {
+        showNotification('كلمة المرور يجب أن تكون 8 أحرف على الأقل', 'error');
+        return;
+    }
+    try {
+        const response = await fetch('/api/admin/portal-password', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ entity: 'school', id: id, password: password })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error_ar || data.error || 'تعذّر حفظ كلمة المرور');
+        const code = document.createElement('code');
+        code.className = 'code-btn';
+        code.title = 'اضغط للنسخ';
+        code.textContent = password;
+        code.addEventListener('click', () => copyToClipboard(password));
+        out.appendChild(document.createTextNode('تم الحفظ — كلمة المرور: '));
+        out.appendChild(code);
+        input.value = '';
+        showNotification('تم تعيين كلمة المرور. سجّلها الآن فلن تظهر مرة أخرى', 'success');
+    } catch (error) {
+        showNotification(error.message, 'error');
+    }
 }
 
 // إضافة مدرسة جديدة
