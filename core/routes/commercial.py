@@ -581,9 +581,8 @@ def parent_child_grades(student_id):
     if not link or not link.get('rows'):
         return jsonify({'error': 'Forbidden', 'error_ar': 'غير مصرح'}), 403
     grades = _execute(
-        '''SELECT sg.*, sub.name AS subject_name
+        '''SELECT sg.*, sg.subject_name AS subject_name
            FROM student_grades sg
-           LEFT JOIN subjects sub ON sub.id = sg.subject_id
            WHERE sg.student_id = %s
            ORDER BY sg.id DESC LIMIT 200''',
         (student_id,),
