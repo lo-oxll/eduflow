@@ -1303,6 +1303,19 @@ def create_tables():
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )''')
 
+        for _col, _type in (
+            ('school_type', 'VARCHAR(50)'), ('approx_students', 'INT'),
+            ('authorized_name', 'VARCHAR(255)'), ('authorized_phone', 'VARCHAR(50)'),
+            ('subscription_type', 'VARCHAR(100)'), ('governorate', 'VARCHAR(100)'),
+            ('district', 'VARCHAR(150)'), ('subdistrict', 'VARCHAR(150)'),
+            ('village', 'VARCHAR(150)'), ('landmark', 'VARCHAR(255)'),
+        ):
+            try:
+                cursor.execute(f"ALTER TABLE school_applications ADD COLUMN {_col} {_type} NULL")
+            except Exception as e:
+                if 'duplicate column' not in str(e).lower() and 'already exists' not in str(e).lower():
+                    print(f"[INFO] school_applications.{_col}: {e}")
+
         cursor.execute('''CREATE TABLE IF NOT EXISTS parents (
           id SERIAL PRIMARY KEY,
           full_name VARCHAR(255) NOT NULL,
