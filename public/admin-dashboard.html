@@ -102,6 +102,19 @@
             </div>
         </section>
 
+        <section class="section-card" id="applicationsSection">
+            <h2 class="section-title"><i class="fas fa-inbox"></i> طلبات انضمام المدارس <span id="applicationsCount"></span></h2>
+            <div style="margin-bottom: 1rem;">
+                <select id="applicationsFilter" class="form-input" style="max-width: 220px;">
+                    <option value="pending">قيد المراجعة</option>
+                    <option value="approved">المقبولة</option>
+                    <option value="rejected">المرفوضة</option>
+                    <option value="">الكل</option>
+                </select>
+            </div>
+            <div id="applicationsList"></div>
+        </section>
+
         <section class="section-card">
             <h2 class="section-title"><i class="fas fa-list"></i> قائمة المدارس</h2>
             <button id="exportSchoolsBtn" class="export-btn">
@@ -177,5 +190,6 @@
     </div>
 
     <script src="assets/js/admin.js?v=2"></script>
+    <script src="assets/js/admin-applications.js"></script>
 </body>
 </html>

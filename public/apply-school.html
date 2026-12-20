@@ -1,70 +1,263 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>طلب انضمام مدرسة - EduFlow</title>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/unified-design-system.css">
-  <style>
-    body { font-family: 'Cairo', sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
-    label { display: block; margin-top: 0.75rem; font-weight: 600; }
-    input, select { width: 100%; padding: 0.65rem; margin-top: 0.25rem; }
-    .msg { margin-top: 1rem; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>طلب نسخة من منصة EduFlow</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+  :root{
+    --bg:#f3f5fb;--card:#fff;--tx:#14213d;--mut:#6b7488;--bd:#dfe4f0;--in:#f8f9fd;
+    --ac:#2563eb;--ac2:#7c3aed;--ok:#15803d;--bad:#c62828;--sh:0 10px 30px rgba(37,99,235,.10)
+  }
+  @media (prefers-color-scheme:dark){
+    :root{--bg:#0b1020;--card:#141b30;--tx:#e8ecf8;--mut:#98a2bd;--bd:#26304d;--in:#0f1528;--ok:#4ade80;--bad:#f87171;--sh:none}
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font-family:'Cairo',system-ui,Tahoma,sans-serif;line-height:1.7}
+  .hero{position:relative;background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;text-align:center;padding:2.2rem 1rem 4.2rem}
+  .hero .logo{font-size:2.2rem;margin-bottom:.3rem}
+  .hero h1{margin:0 0 .3rem;font-size:1.6rem;font-weight:800}
+  .hero p{margin:0 auto;max-width:560px;opacity:.92;font-size:.98rem}
+  .back{position:absolute;top:14px;right:16px;color:#fff;text-decoration:none;font-size:.9rem;opacity:.9}
+  main{max-width:820px;margin:-2.8rem auto 3rem;padding:0 1rem;position:relative}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:18px;box-shadow:var(--sh);padding:1.4rem 1.3rem;margin-bottom:1.1rem}
+  .card h2{display:flex;align-items:center;gap:.6rem;margin:0 0 1rem;font-size:1.08rem}
+  .num{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;font-size:.9rem;font-weight:700}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.9rem 1rem}
+  .full{grid-column:1/-1}
+  @media (max-width:620px){.grid{grid-template-columns:1fr}}
+  label{display:block;font-weight:600;font-size:.9rem}
+  label .opt{color:var(--mut);font-weight:400;font-size:.8rem}
+  label .req{color:var(--bad)}
+  input[type=text],input[type=tel],input[type=email],input[type=number],select{
+    width:100%;margin-top:.3rem;padding:.7rem .85rem;border:1.5px solid var(--bd);border-radius:11px;
+    background:var(--in);color:var(--tx);font:inherit;font-size:.95rem;transition:.15s
+  }
+  input:focus,select:focus{outline:0;border-color:var(--ac);box-shadow:0 0 0 3px rgba(37,99,235,.18)}
+  input.bad,select.bad{border-color:var(--bad)}
+  input[dir=ltr]{text-align:right}
+  .plans{display:grid;grid-template-columns:repeat(2,1fr);gap:.8rem}
+  @media (max-width:620px){.plans{grid-template-columns:1fr}}
+  .plan{position:relative;border:1.5px solid var(--bd);border-radius:14px;padding:.9rem 1rem;cursor:pointer;background:var(--in);transition:.15s;display:block}
+  .plan input{position:absolute;opacity:0;pointer-events:none}
+  .plan b{display:flex;align-items:center;gap:.5rem}
+  .plan small{display:block;color:var(--mut);font-weight:400;margin-top:.2rem}
+  .plan:has(input:checked){border-color:var(--ac);background:rgba(37,99,235,.08);box-shadow:0 0 0 3px rgba(37,99,235,.14)}
+  .captcha{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+  .q{font-size:1.25rem;font-weight:800;direction:ltr;background:var(--in);border:1.5px dashed var(--ac);border-radius:11px;padding:.4rem 1rem;letter-spacing:.05em}
+  .captcha input{width:110px;margin:0;text-align:center}
+  .icon-btn{border:1.5px solid var(--bd);background:transparent;color:var(--ac);border-radius:10px;padding:.55rem .7rem;cursor:pointer}
+  .terms{display:flex;align-items:flex-start;gap:.55rem;font-weight:400;margin-top:1rem}
+  .terms input{margin-top:.45rem;width:18px;height:18px;accent-color:var(--ac)}
+  .terms a{color:var(--ac)}
+  .submit{width:100%;margin-top:1.1rem;padding:.95rem;border:0;border-radius:13px;font:inherit;font-weight:800;font-size:1.05rem;color:#fff;cursor:pointer;
+    background:linear-gradient(135deg,var(--ac),var(--ac2));box-shadow:0 8px 20px rgba(37,99,235,.28);transition:.15s;display:flex;justify-content:center;align-items:center;gap:.6rem}
+  .submit:hover{transform:translateY(-1px)}
+  .submit:disabled{opacity:.65;cursor:wait;transform:none}
+  .msg{min-height:1.4em;margin-top:.8rem;font-weight:600;font-size:.92rem}
+  .msg.bad{color:var(--bad)}
+  .hp{position:absolute;left:-9999px;height:0;overflow:hidden}
+  .done{text-align:center;padding:2rem 1.2rem}
+  .done .tick{width:74px;height:74px;border-radius:50%;background:rgba(21,128,61,.12);color:var(--ok);display:grid;place-items:center;font-size:2.2rem;margin:0 auto 1rem}
+  .done h2{justify-content:center;font-size:1.3rem}
+  .ref{display:inline-block;margin:.6rem 0;padding:.4rem 1.1rem;border-radius:10px;background:var(--in);border:1.5px dashed var(--ac);font-weight:800;direction:ltr}
+  .btn-link{display:inline-block;margin-top:.8rem;padding:.7rem 1.4rem;border-radius:11px;background:var(--ac);color:#fff;text-decoration:none;font-weight:700}
+  [hidden]{display:none!important}
+</style>
 </head>
 <body>
-  <p><a href="/">← العودة</a></p>
-  <h1>طلب انضمام مدرسة</h1>
-  <p>بعد الموافقة اليدوية من الإدارة ستصلك بيانات الدخول عبر البريد إن كان SMTP مفعّلاً.</p>
-  <form id="applyForm">
-    <label>اسم المدرسة<input name="school_name" required></label>
-    <label>اسم المسؤول<input name="contact_name" required></label>
-    <label>البريد الإلكتروني<input name="contact_email" type="email" required></label>
-    <label>الهاتف<input name="contact_phone"></label>
-    <label>نوع الدراسة<input name="study_type" value="عام" required></label>
-    <label>المرحلة
-      <select name="level">
-        <option>ابتدائي</option>
-        <option>متوسطة</option>
-        <option>ثانوية</option>
-      </select>
-    </label>
-    <label>نوع الجنس
-      <select name="gender_type">
-        <option>مختلط</option>
-        <option>بنين</option>
-        <option>بنات</option>
-      </select>
-    </label>
-    <label style="display:flex;gap:0.5rem;align-items:center;margin-top:1rem;">
-      <input type="checkbox" name="accepted_terms" required>
-      أوافق على <a href="/terms.html" target="_blank">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank">الخصوصية</a>
-    </label>
-    <button type="submit" style="margin-top:1.25rem;width:100%;padding:0.75rem;">إرسال الطلب</button>
-    <p class="msg" id="msg"></p>
+<div class="hero">
+  <a class="back" href="/"><i class="fas fa-arrow-right"></i> العودة</a>
+  <div class="logo"><i class="fas fa-graduation-cap"></i></div>
+  <h1>اطلب نسخة من منصة EduFlow لمدرستك</h1>
+  <p>املأ المعلومات التالية وسيتواصل معك فريقنا بعد مراجعة الطلب لتسليمك بيانات دخول مدرستك.</p>
+</div>
+
+<main>
+  <form id="applyForm" novalidate autocomplete="off">
+    <div class="hp" aria-hidden="true"><label>الموقع<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+
+    <section class="card">
+      <h2><span class="num">1</span> معلومات المدرسة</h2>
+      <div class="grid">
+        <label class="full">اسم المدرسة <span class="req">*</span>
+          <input type="text" name="school_name" maxlength="255" required placeholder="مثال: ابتدائية النور للبنين">
+        </label>
+        <label>نوع المدرسة <span class="req">*</span>
+          <select name="school_type"><option>حكومي</option><option>أهلي</option></select>
+        </label>
+        <label>المرحلة <span class="req">*</span>
+          <select name="level">
+            <option>ابتدائي</option><option>متوسطة</option><option>إعدادية</option><option>ثانوية</option>
+          </select>
+        </label>
+        <label>نوع الدراسة <span class="req">*</span>
+          <select name="study_type"><option>صباحي</option><option>مسائي</option></select>
+        </label>
+        <label>نوع المدرسة بحسب الجنس <span class="req">*</span>
+          <select name="gender_type"><option>بنين</option><option>بنات</option><option>مختلطة</option></select>
+        </label>
+        <label class="full">عدد طلاب المدرسة التقريبي
+          <input type="number" name="approx_students" min="0" max="100000" inputmode="numeric" placeholder="مثال: 450">
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">2</span> المدير والمخوَّل</h2>
+      <div class="grid">
+        <label>اسم المدير (الرباعي) <span class="req">*</span>
+          <input type="text" name="contact_name" maxlength="255" required>
+        </label>
+        <label>رقم هاتف المدير <span class="req">*</span>
+          <input type="tel" name="contact_phone" dir="ltr" inputmode="tel" maxlength="20" required placeholder="07XXXXXXXXX">
+        </label>
+        <label>اسم المخوَّل <span class="opt">(اختياري)</span>
+          <input type="text" name="authorized_name" maxlength="255">
+        </label>
+        <label>هاتف المخوَّل <span class="opt">(اختياري)</span>
+          <input type="tel" name="authorized_phone" dir="ltr" inputmode="tel" maxlength="20">
+        </label>
+        <label class="full">البريد الإلكتروني <span class="opt">(اختياري — لاستلام بيانات الدخول)</span>
+          <input type="email" name="contact_email" dir="ltr" maxlength="255" placeholder="name@example.com">
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">3</span> نوع الاشتراك</h2>
+      <div class="plans">
+        <label class="plan"><input type="radio" name="subscription_type" value="المنصة فقط" checked>
+          <b><i class="fas fa-laptop-code"></i> المنصة فقط</b>
+          <small>إدارة الطلاب والمعلمين والدرجات والجداول والتقارير.</small>
+        </label>
+        <label class="plan"><input type="radio" name="subscription_type" value="المنصة وبطاقات الحضور">
+          <b><i class="fas fa-id-card"></i> المنصة وبطاقات الحضور</b>
+          <small>إضافةً إلى المنصة: شاشة تمرير بطاقات NFC لتسجيل الحضور والانصراف.</small>
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">4</span> العنوان</h2>
+      <div class="grid">
+        <label>المحافظة <span class="req">*</span>
+          <select name="governorate" required>
+            <option value="">اختر المحافظة</option>
+            <option>بغداد</option><option>البصرة</option><option>نينوى</option><option>أربيل</option>
+            <option>السليمانية</option><option>دهوك</option><option>كركوك</option><option>الأنبار</option>
+            <option>صلاح الدين</option><option>ديالى</option><option>واسط</option><option>بابل</option>
+            <option>كربلاء</option><option>النجف</option><option>القادسية</option><option>ذي قار</option>
+            <option>ميسان</option><option>المثنى</option>
+          </select>
+        </label>
+        <label>القضاء <span class="opt">(اختياري)</span><input type="text" name="district" maxlength="150"></label>
+        <label>الناحية <span class="opt">(اختياري)</span><input type="text" name="subdistrict" maxlength="150"></label>
+        <label>القرية / الحي <span class="opt">(اختياري)</span><input type="text" name="village" maxlength="150"></label>
+        <label class="full">أقرب نقطة دالة <span class="opt">(اختياري)</span>
+          <input type="text" name="landmark" maxlength="255" placeholder="مثال: قرب جامع ...">
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">5</span> التحقق والإرسال</h2>
+      <div class="captcha">
+        <span>حلّ المعادلة:</span>
+        <span class="q" id="captchaQ">…</span>
+        <span>=</span>
+        <input type="text" id="captchaA" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="الجواب">
+        <button type="button" class="icon-btn" id="captchaRefresh" title="سؤال جديد"><i class="fas fa-rotate"></i></button>
+      </div>
+      <label class="terms">
+        <input type="checkbox" name="accepted_terms" required>
+        <span>أوافق على <a href="/terms.html" target="_blank" rel="noopener">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a></span>
+      </label>
+      <button type="submit" class="submit" id="submitBtn"><i class="fas fa-paper-plane"></i> إرسال الطلب</button>
+      <div class="msg bad" id="msg" role="alert" aria-live="polite"></div>
+    </section>
   </form>
-  <script>
-    document.getElementById('applyForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const payload = Object.fromEntries(fd.entries());
-      payload.accepted_terms = !!fd.get('accepted_terms');
-      const msg = document.getElementById('msg');
-      try {
-        const res = await fetch('/api/public/school-applications', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error_ar || data.error || 'فشل الإرسال');
-        msg.textContent = 'تم إرسال الطلب بنجاح. بانتظار موافقة الإدارة.';
-        e.target.reset();
-      } catch (err) {
-        msg.textContent = err.message;
-      }
+
+  <section class="card done" id="done" hidden>
+    <div class="tick"><i class="fas fa-check"></i></div>
+    <h2>تم استلام طلبك بنجاح</h2>
+    <p>سنراجع الطلب ونتواصل معك على رقم المدير قريباً لتسليمك رمز المدرسة وكلمة المرور.</p>
+    <div>رقم الطلب: <span class="ref" id="refNo"></span></div>
+    <div><a class="btn-link" href="/">العودة إلى الصفحة الرئيسية</a></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var form = document.getElementById('applyForm');
+  var msg = document.getElementById('msg');
+  var btn = document.getElementById('submitBtn');
+  var qEl = document.getElementById('captchaQ');
+  var aEl = document.getElementById('captchaA');
+  var captchaToken = '';
+
+  function loadCaptcha() {
+    qEl.textContent = '…'; aEl.value = ''; captchaToken = '';
+    fetch('/api/public/captcha', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { qEl.textContent = j.question; captchaToken = j.token; })
+      .catch(function () { qEl.textContent = '؟'; msg.textContent = 'تعذّر تحميل سؤال التحقق، أعد المحاولة.'; });
+  }
+  document.getElementById('captchaRefresh').addEventListener('click', loadCaptcha);
+
+  function fail(text, el) {
+    msg.textContent = text;
+    if (el) { el.classList.add('bad'); el.focus(); }
+  }
+  form.addEventListener('input', function (e) { e.target.classList.remove('bad'); });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    msg.textContent = '';
+    form.querySelectorAll('.bad').forEach(function (n) { n.classList.remove('bad'); });
+    var f = form.elements;
+
+    if (!f.school_name.value.trim()) return fail('أدخل اسم المدرسة', f.school_name);
+    if (!f.contact_name.value.trim()) return fail('أدخل اسم المدير', f.contact_name);
+    var digits = f.contact_phone.value.replace(/\D/g, '');
+    if (digits.length < 10 || digits.length > 15) return fail('أدخل رقم هاتف المدير بشكل صحيح', f.contact_phone);
+    if (!f.governorate.value) return fail('اختر المحافظة', f.governorate);
+    if (!aEl.value.trim()) return fail('أجب عن سؤال التحقق', aEl);
+    if (!f.accepted_terms.checked) return fail('يجب الموافقة على الشروط والخصوصية');
+
+    var payload = {};
+    new FormData(form).forEach(function (v, k) { payload[k] = v; });
+    payload.accepted_terms = true;
+    payload.captcha_token = captchaToken;
+    payload.captcha_answer = aEl.value.trim();
+
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جارٍ الإرسال…';
+    fetch('/api/public/school-applications', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.error_ar || j.error || 'فشل الإرسال');
+        return j;
+      });
+    }).then(function (j) {
+      form.hidden = true;
+      document.getElementById('refNo').textContent = j.id ? ('#' + j.id) : '—';
+      document.getElementById('done').hidden = false;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }).catch(function (err) {
+      msg.textContent = err.message;
+      loadCaptcha();
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fas fa-paper-plane"></i> إرسال الطلب';
     });
-  </script>
+  });
+
+  loadCaptcha();
+})();
+</script>
 </body>
 </html>

@@ -129,8 +129,26 @@
     </section>
     </div>
 
-    <section class="container" style="text-align:center;padding:1.5rem 0 0;">
-      <a class="btn btn-secondary" href="/apply-school.html">طلب انضمام مدرسة</a>
+    <section class="container apply-cta-wrap">
+      <style>
+        .apply-cta-wrap{padding:2rem 1rem 0}
+        .apply-cta{max-width:760px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:1.2rem;flex-wrap:wrap;
+          padding:1.4rem 1.6rem;border-radius:20px;color:#fff;text-align:right;
+          background:linear-gradient(135deg,#2563eb,#7c3aed);box-shadow:0 12px 30px rgba(37,99,235,.28)}
+        .apply-cta h3{margin:0 0 .25rem;font-size:1.2rem;font-weight:800}
+        .apply-cta p{margin:0;opacity:.92;font-size:.93rem}
+        .apply-cta .apply-btn{display:inline-flex;align-items:center;gap:.6rem;padding:.85rem 1.5rem;border-radius:14px;background:#fff;color:#2563eb;
+          font-weight:800;text-decoration:none;font-size:1rem;transition:transform .15s,box-shadow .15s;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+        .apply-cta .apply-btn:hover{transform:translateY(-2px);box-shadow:0 10px 22px rgba(0,0,0,.22)}
+        @media (max-width:560px){.apply-cta{text-align:center;justify-content:center}.apply-cta .apply-btn{width:100%;justify-content:center}}
+      </style>
+      <div class="apply-cta">
+        <div>
+          <h3><i class="fas fa-school" aria-hidden="true"></i> هل مدرستك غير مسجَّلة في المنصة؟</h3>
+          <p>اطلب نسخة من EduFlow لمدرستك، وسيتواصل معك فريقنا لتسليمك بيانات الدخول.</p>
+        </div>
+        <a class="apply-btn" href="/apply-school.html"><i class="fas fa-paper-plane" aria-hidden="true"></i> طلب نسخة من المنصة</a>
+      </div>
     </section>
   </main>
 
