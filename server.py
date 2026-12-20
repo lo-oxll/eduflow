@@ -5,6 +5,9 @@ import decimal
 import secrets
 import jwt
 import bcrypt
+import base64
+import hashlib
+from cryptography.fernet import Fernet
 import json
 from functools import wraps
 from urllib.parse import urlparse
@@ -22,7 +25,7 @@ if CORE_DIR not in sys.path:
     sys.path.append(CORE_DIR)
 
 from database import init_db, enable_rls_on_public_tables, get_mysql_pool, get_unique_school_code, get_unique_teacher_code, get_teacher_subjects, get_teacher_students, assign_teacher_to_class, remove_teacher_from_class, get_teacher_class_assignments, get_class_teachers, get_school_teachers_with_assignments, get_school_teacher_class_assignments, get_database_info, group_concat_sql
-from security import setup_security, neutralize_markup
+from security import setup_security
 from performance import setup_performance_monitoring, register_performance_endpoints
 from cache import setup_cache
 from api_optimization import setup_api_optimization, field_selection, pagination
@@ -121,7 +124,7 @@ else:
 # allowed because the dashboards embed them; everything else is same-origin.
 _CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.sheetjs.com; "
+    "script-src 'self' 'unsafe-inline'; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
     "img-src 'self' data:; "
     "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; "
@@ -130,7 +133,7 @@ _CSP = (
 )
 
 
-_SENSITIVE_RESPONSE_KEYS = {'password_hash', 'two_factor_secret', 'token_hash'}
+_SENSITIVE_RESPONSE_KEYS = {'password_hash', 'password_enc', 'two_factor_secret', 'token_hash'}
 
 
 def _scrub_sensitive_payload(value):
@@ -140,20 +143,6 @@ def _scrub_sensitive_payload(value):
                 if k not in _SENSITIVE_RESPONSE_KEYS}
     if isinstance(value, list):
         return [_scrub_sensitive_payload(item) for item in value]
-    return value
-
-
-# Values that legitimately carry markup (SVG QR code for 2FA enrolment)
-_MARKUP_ALLOWED_KEYS = {'qr_code'}
-
-
-def _neutralize_payload(value, key=None):
-    if isinstance(value, str):
-        return value if key in _MARKUP_ALLOWED_KEYS else neutralize_markup(value)
-    if isinstance(value, dict):
-        return {k: _neutralize_payload(v, k) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_neutralize_payload(v, key) for v in value]
     return value
 
 
@@ -167,20 +156,12 @@ def add_security_headers(response):
     if NODE_ENV == 'production' and (request.is_secure or request.headers.get('X-Forwarded-Proto') == 'https'):
         response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
 
-    # Some legacy queries use SELECT *; never let password hashes reach clients.
-    # Also neutralise markup characters in every string: the dashboards render API data
-    # with innerHTML, so rows saved before input sanitising existed could still run script.
-    if response.is_json and response.direct_passthrough is False:
+    # Some legacy queries use SELECT *; never let password hashes reach clients
+    if response.is_json:
         try:
             raw = response.get_data()
-            needs_scrub = any(k.encode() in raw for k in _SENSITIVE_RESPONSE_KEYS)
-            needs_markup = any(c in raw for c in (b'<', b'>', b"'", b'\\"', b'\\\\'))
-            if needs_scrub or needs_markup:
-                payload = json.loads(raw)
-                if needs_scrub:
-                    payload = _scrub_sensitive_payload(payload)
-                payload = _neutralize_payload(payload)
-                cleaned = json.dumps(payload)
+            if any(k.encode() in raw for k in _SENSITIVE_RESPONSE_KEYS):
+                cleaned = json.dumps(_scrub_sensitive_payload(json.loads(raw)))
                 response.set_data(cleaned)
                 response.headers['Content-Length'] = str(len(cleaned.encode('utf-8')))
         except Exception:
@@ -371,10 +352,7 @@ def ensure_resource_scope(kind, resource_id):
     role = current_user.get('role')
 
     if role == 'student':
-        # Students may address themselves, and (read-only school-wide endpoints such as
-        # academic years / class averages) their own school - never another school.
-        if kind == 'school':
-            return ensure_school_scope(resource_id)
+        # Students may only address themselves
         if kind != 'student' or int(current_user.get('id')) != int(resource_id):
             return _scope_denied()
         return None
@@ -546,6 +524,79 @@ def _password_matches(provided, stored_hash):
         return False
 
 
+# ---- Recoverable portal passwords ----
+# كلمات مرور المدرسة/المعلم/الطالب تُحفظ مرتين: bcrypt للتحقق عند الدخول،
+# ونسخة مشفّرة (Fernet) ليتمكن المدير ومدير المدرسة من عرضها عند النسيان.
+# اضبط PASSWORD_VAULT_KEY في الإنتاج (وإلا يُشتق المفتاح من JWT_SECRET).
+_VAULT_SECRET = os.getenv('PASSWORD_VAULT_KEY') or JWT_SECRET
+_VAULT = Fernet(base64.urlsafe_b64encode(hashlib.sha256(_VAULT_SECRET.encode('utf-8')).digest()))
+_PORTAL_TABLES = {'school': 'schools', 'teacher': 'teachers', 'student': 'students'}
+
+
+def _vault_decrypt(token):
+    if not token:
+        return None
+    try:
+        return _VAULT.decrypt(str(token).encode('utf-8')).decode('utf-8')
+    except Exception:
+        return None
+
+
+def _query_all(sql, params=()):
+    pool = get_mysql_pool()
+    if not pool:
+        return []
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute(sql, params)
+        return cur.fetchall() or []
+    finally:
+        conn.close()
+
+
+def _write_portal_password(entity, entity_id, plain):
+    """Store bcrypt hash + encrypted copy. Returns rows updated (None = no DB)."""
+    table = _PORTAL_TABLES[entity]
+    pool = get_mysql_pool()
+    if not pool:
+        return None
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            f'UPDATE {table} SET password_hash = %s, password_enc = %s WHERE id = %s',
+            (_hash_password(plain), _VAULT.encrypt(plain.encode('utf-8')).decode('utf-8'), entity_id)
+        )
+        updated = cur.rowcount
+        conn.commit()
+        return updated
+    finally:
+        conn.close()
+
+
+def _read_new_password(data, field='new_password'):
+    """Validate new password typed twice. Returns (password, error_response)."""
+    new_password = str(data.get(field) or '')
+    confirm = str(data.get('confirm_password') if data.get('confirm_password') is not None else '')
+    if len(new_password) < 8:
+        return None, (jsonify({
+            'error': 'Password must be at least 8 characters',
+            'error_ar': 'كلمة المرور يجب أن تكون 8 أحرف على الأقل'
+        }), 400)
+    if new_password != confirm:
+        return None, (jsonify({
+            'error': 'Password confirmation does not match',
+            'error_ar': 'كلمة المرور وتأكيدها غير متطابقتين'
+        }), 400)
+    return new_password, None
+
+
+def _generate_password(n=10):
+    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+    return ''.join(secrets.choice(alphabet) for _ in range(n))
+
+
 def _locked_response(lock_key):
     """Return a 429 response when the account is locked, otherwise None."""
     locked, remaining = security_middleware.account_lockout.is_locked_out(lock_key)
@@ -673,42 +724,201 @@ def eduflow_logout():
     return resp
 
 
+@app.route('/api/admin/me', methods=['GET'])
+@roles_required('admin')
+def admin_me():
+    user = _fetch_one('SELECT id, username FROM users WHERE id = %s', (g.current_user.get('id'),))
+    if not user:
+        return jsonify({'error': 'User not found', 'error_ar': 'المستخدم غير موجود'}), 404
+    return jsonify({'success': True, 'username': user['username']})
+
+
 @app.route('/api/admin/change-password', methods=['POST'])
+@app.route('/api/admin/change-credentials', methods=['POST'])
 @roles_required('admin')
 def admin_change_password():
+    """مدير النظام: تغيير اسم المستخدم و/أو كلمة المرور (الكلمة تُكتب مرتين)."""
     data = request.get_json(silent=True) or {}
     current_password = str(data.get('current_password') or '')
-    new_password = str(data.get('new_password') or '')
+    new_username = str(data.get('new_username') or '').strip()
+    wants_password = bool(data.get('new_password'))
 
-    if len(new_password) < 8:
+    if not new_username and not wants_password:
         return jsonify({
-            'error': 'Password must be at least 8 characters',
-            'error_ar': 'كلمة المرور يجب أن تكون 8 أحرف على الأقل'
+            'error': 'Nothing to change',
+            'error_ar': 'أدخل اسم مستخدم جديد أو كلمة مرور جديدة'
+        }), 400
+
+    new_password = None
+    if wants_password:
+        new_password, err = _read_new_password(data)
+        if err:
+            return err
+
+    if new_username and not (3 <= len(new_username) <= 50):
+        return jsonify({
+            'error': 'Username must be 3-50 characters',
+            'error_ar': 'اسم المستخدم يجب أن يكون بين 3 و50 حرفاً'
         }), 400
 
     user_id = g.current_user.get('id')
-    user = _fetch_one('SELECT id, password_hash FROM users WHERE id = %s', (user_id,))
+    lock_key = f"admin-change:{user_id}"
+    locked = _locked_response(lock_key)
+    if locked:
+        return locked
+
+    user = _fetch_one('SELECT id, username, password_hash FROM users WHERE id = %s', (user_id,))
     if not user:
         return jsonify({'error': 'User not found', 'error_ar': 'المستخدم غير موجود'}), 404
     if not _password_matches(current_password, user.get('password_hash')):
+        _record_login_failure(lock_key)
         return _invalid_credentials()
+
+    if new_username and new_username != user['username']:
+        taken = _fetch_one('SELECT id FROM users WHERE username = %s AND id <> %s', (new_username, user_id))
+        if taken:
+            return jsonify({
+                'error': 'Username already taken',
+                'error_ar': 'اسم المستخدم مستخدم مسبقاً'
+            }), 409
+    else:
+        new_username = ''
 
     pool = get_mysql_pool()
     if not pool:
         return jsonify({'error': 'Database connection failed', 'error_ar': 'فشل الاتصال بقاعدة البيانات'}), 500
 
+    sets, params = [], []
+    if new_username:
+        sets.append('username = %s'); params.append(new_username)
+    if new_password:
+        sets.append('password_hash = %s'); params.append(_hash_password(new_password))
+        sets.append('must_change_password = FALSE')
+    params.append(user_id)
+
     conn = pool.get_connection()
     try:
         cur = conn.cursor()
-        cur.execute(
-            'UPDATE users SET password_hash = %s, must_change_password = FALSE WHERE id = %s',
-            (_hash_password(new_password), user_id)
-        )
+        cur.execute(f"UPDATE users SET {', '.join(sets)} WHERE id = %s", tuple(params))
         conn.commit()
     finally:
         conn.close()
 
-    return jsonify({'success': True, 'message': 'تم تغيير كلمة المرور بنجاح'})
+    security_middleware.account_lockout.reset_failed_attempts(lock_key)
+    resp = jsonify({
+        'success': True,
+        'relogin': True,
+        'message': 'تم التحديث. سجّل الدخول من جديد ببياناتك الجديدة'
+    })
+    resp.delete_cookie('eduflow_token', path='/')
+    return resp
+
+
+@app.route('/api/portal/change-password', methods=['POST'])
+@roles_required('school', 'teacher', 'student')
+def portal_change_password():
+    """مدير المدرسة / المعلم / الطالب: تغيير كلمة السر فقط (الرمز ثابت)."""
+    data = request.get_json(silent=True) or {}
+    role = g.current_user.get('role')
+    entity_id = g.current_user.get('id')
+    table = _PORTAL_TABLES[role]
+
+    new_password, err = _read_new_password(data)
+    if err:
+        return err
+
+    lock_key = f"change:{role}:{entity_id}"
+    locked = _locked_response(lock_key)
+    if locked:
+        return locked
+
+    row = _fetch_one(f'SELECT id, password_hash FROM {table} WHERE id = %s', (entity_id,))
+    if not row:
+        return jsonify({'error': 'Account not found', 'error_ar': 'الحساب غير موجود'}), 404
+    if row.get('password_hash'):
+        if not _password_matches(str(data.get('current_password') or ''), row.get('password_hash')):
+            _record_login_failure(lock_key)
+            return jsonify({
+                'error': 'Current password is incorrect',
+                'error_ar': 'كلمة السر الحالية غير صحيحة'
+            }), 401
+
+    if _write_portal_password(role, entity_id, new_password) is None:
+        return jsonify({'error': 'Database connection failed', 'error_ar': 'فشل الاتصال بقاعدة البيانات'}), 500
+    security_middleware.account_lockout.reset_failed_attempts(lock_key)
+    return jsonify({'success': True, 'message': 'تم تغيير كلمة السر. الرمز لم يتغير'})
+
+
+@app.route('/api/admin/school-passwords', methods=['GET'])
+@roles_required('admin')
+def admin_school_passwords():
+    """مدير النظام يرى رمز وكلمة سر كل مدرسة (حتى لو غيّرتها المدرسة)."""
+    rows = _query_all('SELECT id, code, name, password_hash, password_enc FROM schools ORDER BY id')
+    return jsonify({'success': True, 'schools': [{
+        'id': r['id'], 'code': r['code'], 'name': r['name'],
+        'has_password': bool(r.get('password_hash')),
+        'password': _vault_decrypt(r.get('password_enc')),
+    } for r in rows]})
+
+
+@app.route('/api/school/credentials', methods=['GET'])
+@roles_required('school')
+def school_credentials():
+    """مدير المدرسة يرى رمز وكلمة سر كل معلم وطالب في مدرسته."""
+    school_id = g.current_user.get('id')
+    teachers = _query_all(
+        'SELECT id, full_name, teacher_code, password_hash, password_enc '
+        'FROM teachers WHERE school_id = %s ORDER BY full_name', (school_id,))
+    students = _query_all(
+        'SELECT id, full_name, student_code, grade, room, password_hash, password_enc '
+        'FROM students WHERE school_id = %s ORDER BY grade, room, full_name', (school_id,))
+    return jsonify({
+        'success': True,
+        'teachers': [{
+            'id': t['id'], 'name': t['full_name'], 'code': t['teacher_code'],
+            'has_password': bool(t.get('password_hash')),
+            'password': _vault_decrypt(t.get('password_enc')),
+        } for t in teachers],
+        'students': [{
+            'id': st['id'], 'name': st['full_name'], 'code': st['student_code'],
+            'grade': st.get('grade'), 'room': st.get('room'),
+            'has_password': bool(st.get('password_hash')),
+            'password': _vault_decrypt(st.get('password_enc')),
+        } for st in students],
+    })
+
+
+@app.route('/api/school/portal-password', methods=['POST'])
+@roles_required('school')
+def school_set_portal_password():
+    """مدير المدرسة يعيّن كلمة سر لمعلم/طالب في مدرسته (أو يولّدها للجميع)."""
+    data = request.get_json(silent=True) or {}
+    entity = str(data.get('entity') or '')
+    if entity not in ('teacher', 'student'):
+        return jsonify({'error': 'entity must be teacher or student', 'error_ar': 'نوع الحساب غير صحيح'}), 400
+    table = _PORTAL_TABLES[entity]
+    school_id = g.current_user.get('id')
+
+    if data.get('generate_missing'):
+        rows = _query_all(
+            f'SELECT id FROM {table} WHERE school_id = %s AND (password_enc IS NULL OR password_enc = %s)',
+            (school_id, ''))
+        for r in rows:
+            _write_portal_password(entity, r['id'], _generate_password())
+        return jsonify({'success': True, 'count': len(rows)})
+
+    entity_id = data.get('id')
+    if data.get('generate'):
+        password = _generate_password()
+    else:
+        password, err = _read_new_password(data, 'password')
+        if err:
+            return err
+    owned = _query_all(f'SELECT id FROM {table} WHERE id = %s AND school_id = %s', (entity_id, school_id))
+    if not owned:
+        return jsonify({'error': 'Account not found', 'error_ar': 'الحساب غير موجود'}), 404
+    _write_portal_password(entity, entity_id, password)
+    return jsonify({'success': True, 'password': password, 'message': 'تم تعيين كلمة السر'})
 
 
 @app.route('/api/admin/backup', methods=['GET'])
@@ -748,19 +958,9 @@ def admin_set_portal_password():
             'error_ar': 'كلمة المرور يجب أن تكون 8 أحرف على الأقل'
         }), 400
 
-    pool = get_mysql_pool()
-    if not pool:
+    updated = _write_portal_password(entity, entity_id, password)
+    if updated is None:
         return jsonify({'error': 'Database connection failed', 'error_ar': 'فشل الاتصال بقاعدة البيانات'}), 500
-
-    conn = pool.get_connection()
-    try:
-        cur = conn.cursor()
-        cur.execute(f'UPDATE {table} SET password_hash = %s WHERE id = %s',
-                    (_hash_password(password), entity_id))
-        updated = cur.rowcount
-        conn.commit()
-    finally:
-        conn.close()
 
     if not updated:
         return jsonify({'error': 'Account not found', 'error_ar': 'الحساب غير موجود'}), 404
@@ -882,7 +1082,7 @@ def student_login():
         'exp': datetime.datetime.utcnow() + datetime.timedelta(hours=24)
     }, JWT_SECRET, algorithm='HS256')
 
-    resp = jsonify({
+    return jsonify({
         'success': True,
         'token': token,
         'student': {
@@ -896,9 +1096,6 @@ def student_login():
             'room': student['room'],
         }
     })
-    resp.set_cookie('eduflow_token', token, max_age=24 * 3600, httponly=True,
-                    samesite='Lax', path='/', secure=request.is_secure)
-    return resp
 
 @app.route('/api/schools', methods=['GET'])
 @roles_required('admin')
@@ -1925,10 +2122,10 @@ def update_teacher(teacher_id):
             'error_ar': 'اسم المعلم والمستوى الدراسي مطلوبان'
         }), 400
     
-    query = '''UPDATE teachers SET full_name = %s, phone = %s, email = %s, password_hash = %s, 
+    query = '''UPDATE teachers SET full_name = %s, phone = %s, email = %s,
                grade_level = %s, specialization = %s, 
                updated_at = CURRENT_TIMESTAMP WHERE id = %s'''
-    params = (full_name, phone, email, None, grade_level, specialization, teacher_id)
+    params = (full_name, phone, email, grade_level, specialization, teacher_id)
     
     teacher = None
     pool = get_mysql_pool()
@@ -3226,7 +3423,7 @@ def cleanup_orphaned_data():
 # ============================================================================
 
 @app.route('/api/school/<int:school_id>/academic-years', methods=['GET'])
-@roles_required('admin', 'school', 'teacher', 'student')
+@roles_required('admin', 'school')
 @scoped
 def get_academic_years(school_id):
     """Get all academic years (now returns system-wide years for all schools)"""
@@ -3398,30 +3595,9 @@ def get_student_grades_by_year(student_id, academic_year_id):
 @scoped
 def update_student_grades_by_year(student_id, academic_year_id):
     """Update student grades for a specific academic year"""
-    data = request.get_json(silent=True)
-    grades = data.get('grades', {}) if isinstance(data, dict) else None
-    if not isinstance(grades, dict):
-        return jsonify({'error': 'grades must be an object keyed by subject name',
-                        'error_ar': 'صيغة الدرجات غير صحيحة'}), 400
-
-    # Same scale rules as /api/teacher/grades: 0-10 for elementary grades 1-4, else 0-100
-    student_row = _fetch_one('SELECT grade FROM students WHERE id = %s', (student_id,))
-    max_score = get_grade_scale((student_row or {}).get('grade'))['max_score']
-    score_fields = ('month1', 'month2', 'midterm', 'month3', 'month4', 'final')
-    for subject_name, subject_grades in grades.items():
-        if not isinstance(subject_grades, dict):
-            return jsonify({'error': 'Invalid grades for subject',
-                            'error_ar': f'درجات المادة غير صحيحة: {subject_name}'}), 400
-        for field in score_fields:
-            try:
-                value = int(subject_grades.get(field, 0) or 0)
-            except (TypeError, ValueError):
-                return jsonify({'error': f'{field} must be a number',
-                                'error_ar': 'الدرجة يجب أن تكون رقماً'}), 400
-            if value < 0 or value > max_score:
-                return jsonify({'error': f'{field} out of range',
-                                'error_ar': f'الدرجة يجب أن تكون بين 0 و {max_score}'}), 400
-
+    data = request.json
+    grades = data.get('grades', {})
+    
     pool = get_mysql_pool()
     if not pool:
         return jsonify({'error': 'Database connection failed', 'error_ar': 'فشل الاتصال بقاعدة البيانات'}), 500
