@@ -34,6 +34,17 @@
   <a class="btn" href="/admin-dashboard.html">رجوع إلى اللوحة</a>
 </header>
 <main>
+  <section style="margin-bottom:1rem">
+    <h2>بيانات دخول مدير النظام</h2>
+    <p class="hint">يمكنك تغيير اسم المستخدم وكلمة المرور. اترك الحقل فارغاً إن لم ترد تغييره. بعد الحفظ تسجّل الدخول من جديد.</p>
+    <label>اسم المستخدم الحالي: <b id="curUser" dir="ltr">…</b></label><br>
+    <input id="newUser" dir="ltr" autocomplete="off" placeholder="اسم المستخدم الجديد (اختياري)"><br>
+    <input id="curPw" type="password" dir="ltr" autocomplete="current-password" placeholder="كلمة المرور الحالية (مطلوبة)"><br>
+    <input id="newPw" type="password" dir="ltr" autocomplete="new-password" placeholder="كلمة المرور الجديدة (8 أحرف على الأقل)"><br>
+    <input id="newPw2" type="password" dir="ltr" autocomplete="new-password" placeholder="أعد كتابة كلمة المرور الجديدة"><br>
+    <button id="saveCred">حفظ</button>
+    <p id="credMsg" class="msg"></p>
+  </section>
   <section>
     <h2>التحقق بخطوتين (TOTP)</h2>
     <p>حالة الحساب: <span id="state" class="status off">…</span></p>
@@ -113,6 +124,29 @@ $('#disable').onclick = async () => {
   } catch (e) { msg(e.message); }
 };
 load().catch(e => msg(e.message));
+
+const cmsg = t => { $('#credMsg').textContent = t; };
+request('/api/admin/me').then(r => { $('#curUser').textContent = r.username; }).catch(() => {});
+$('#saveCred').onclick = async () => {
+  const np = $('#newPw').value;
+  if (np && np !== $('#newPw2').value) return cmsg('كلمة المرور وتأكيدها غير متطابقتين');
+  try {
+    const r = await request('/api/admin/change-credentials', {
+      method: 'POST',
+      body: JSON.stringify({
+        current_password: $('#curPw').value,
+        new_username: $('#newUser').value.trim(),
+        new_password: np,
+        confirm_password: $('#newPw2').value
+      })
+    });
+    cmsg(r.message || 'تم التحديث');
+    if (r.relogin) {
+      try { localStorage.removeItem('token'); localStorage.removeItem('user'); } catch (e) {}
+      setTimeout(() => { location.href = '/'; }, 1500);
+    }
+  } catch (e) { cmsg(e.message); }
+};
 
 const bmsg = t => { $('#bmsg').textContent = t; };
 const backupInfo = r => {

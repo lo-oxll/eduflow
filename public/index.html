@@ -408,6 +408,7 @@
     // الروابط: /admin /school /teacher /student تفتح بوابة واحدة، و/attendance يحوّل إلى شاشة الحضور.
     // الصفحة الرئيسية / تعرض البوابات الخمس، لكنها تعيد من زار بوابته سابقاً في هذا المتصفح إلى بوابته.
     // /portals يعرض البوابات الخمس دائماً (للمدير) دون إعادة توجيه.
+    // /start يعرض أربع بوابات (مدير المدرسة والمعلم والطالب والحضور) دون إعادة توجيه.
     (function () {
       var KEY = 'eduflow_portal';
       var seg = location.pathname.replace(/\/+$/, '').split('/').pop().toLowerCase();
@@ -436,6 +437,13 @@
       }
 
       if (seg === 'portals') { return; }
+      if (seg === 'start') {
+        // /start: بوابات مدير المدرسة والمعلم والطالب والحضور فقط (بدون مدير النظام ودون إعادة توجيه)
+        document.title = 'EduFlow - بوابات الدخول';
+        var adminCard = document.querySelector('#portals .role-card.admin');
+        if (adminCard) { adminCard.hidden = true; }
+        return;
+      }
       var last = '';
       try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
       if (has(last)) { location.replace('/' + last); }
