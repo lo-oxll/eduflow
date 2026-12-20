@@ -1,7 +1,10 @@
 """Commercial SaaS routes: 2FA, school lifecycle, plans, onboarding, parents, fees."""
 from __future__ import annotations
 
+import base64
 import datetime
+import hashlib
+import hmac
 import os
 import secrets
 from functools import wraps
@@ -409,38 +412,126 @@ def set_subscription(school_id):
 
 
 # ---- School applications / onboarding ----
+_APPLY_CAPTCHA_PURPOSE = 'apply_captcha'
+
+
+def _captcha_sig(nonce, answer):
+    return hmac.new(str(_jwt_secret()).encode('utf-8'),
+                    f'{nonce}:{answer}'.encode('utf-8'), hashlib.sha256).hexdigest()
+
+
+@commercial_bp.route('/api/public/captcha', methods=['GET'])
+def public_captcha():
+    """سؤال حسابي بسيط يُتحقق منه في الخادم (يمنع الإرسال الآلي لنموذج الطلب)."""
+    a, b = secrets.randbelow(9) + 1, secrets.randbelow(9) + 1
+    if secrets.randbelow(2):
+        question, answer = f'{a} + {b}', a + b
+    else:
+        a, b = max(a, b), min(a, b)
+        question, answer = f'{a} - {b}', a - b
+    nonce = secrets.token_hex(8)
+    token = jwt.encode({
+        'purpose': _APPLY_CAPTCHA_PURPOSE, 'n': nonce, 's': _captcha_sig(nonce, answer),
+        'exp': datetime.datetime.utcnow() + datetime.timedelta(minutes=15),
+    }, _jwt_secret(), algorithm='HS256')
+    resp = jsonify({'success': True, 'question': question, 'token': token})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+def _captcha_ok(token, answer):
+    try:
+        payload = jwt.decode(str(token or ''), _jwt_secret(), algorithms=['HS256'])
+        if payload.get('purpose') != _APPLY_CAPTCHA_PURPOSE:
+            return False
+        return hmac.compare_digest(payload.get('s', ''), _captcha_sig(payload.get('n', ''), str(answer).strip()))
+    except Exception:
+        return False
+
+
+_GOVERNORATES = {
+    'بغداد', 'البصرة', 'نينوى', 'أربيل', 'السليمانية', 'دهوك', 'كركوك', 'الأنبار', 'صلاح الدين',
+    'ديالى', 'واسط', 'بابل', 'كربلاء', 'النجف', 'القادسية', 'ذي قار', 'ميسان', 'المثنى',
+}
+
+
+def _clean(data, key, limit=255):
+    return str(data.get(key) or '').strip()[:limit]
+
+
+def _vault_encrypt(plain: str) -> str:
+    from cryptography.fernet import Fernet
+    secret = os.getenv('PASSWORD_VAULT_KEY') or _jwt_secret()
+    key = base64.urlsafe_b64encode(hashlib.sha256(str(secret).encode('utf-8')).digest())
+    return Fernet(key).encrypt(plain.encode('utf-8')).decode('utf-8')
+
+
 @commercial_bp.route('/api/public/school-applications', methods=['POST'])
 def submit_school_application():
     data = request.get_json(silent=True) or {}
-    school_name = str(data.get('school_name') or '').strip()
-    contact_name = str(data.get('contact_name') or '').strip()
-    contact_email = str(data.get('contact_email') or '').strip()
-    contact_phone = str(data.get('contact_phone') or '').strip()
-    study_type = str(data.get('study_type') or 'عام').strip()
-    level = str(data.get('level') or 'ابتدائي').strip()
-    gender_type = str(data.get('gender_type') or 'مختلط').strip()
+
+    # حقل فخّ للروبوتات: يبقى فارغاً عند الإنسان
+    if str(data.get('website') or '').strip():
+        return jsonify({'success': True}), 201
+
+    if not _captcha_ok(data.get('captcha_token'), data.get('captcha_answer')):
+        return jsonify({
+            'error': 'Captcha answer is wrong or expired',
+            'error_ar': 'الإجابة عن سؤال التحقق غير صحيحة أو انتهت صلاحيته'
+        }), 400
+
+    school_name = _clean(data, 'school_name')
+    contact_name = _clean(data, 'contact_name')
+    contact_phone = _clean(data, 'contact_phone', 50)
+    contact_email = _clean(data, 'contact_email').lower()
+    governorate = _clean(data, 'governorate', 100)
     accepted_terms = bool(data.get('accepted_terms'))
-    if not all([school_name, contact_name, contact_email]) or not accepted_terms:
+
+    digits = ''.join(ch for ch in contact_phone if ch.isdigit())
+    if not school_name or not contact_name or not accepted_terms:
         return jsonify({
             'error': 'Missing required fields or terms not accepted',
             'error_ar': 'الحقول المطلوبة أو الموافقة على الشروط ناقصة'
         }), 400
+    if not (10 <= len(digits) <= 15):
+        return jsonify({'error': 'Invalid phone', 'error_ar': 'رقم هاتف المدير غير صحيح'}), 400
+    if contact_email and ('@' not in contact_email or '.' not in contact_email.split('@')[-1]):
+        return jsonify({'error': 'Invalid email', 'error_ar': 'البريد الإلكتروني غير صحيح'}), 400
+    if governorate not in _GOVERNORATES:
+        return jsonify({'error': 'Invalid governorate', 'error_ar': 'اختر المحافظة'}), 400
+
+    try:
+        approx_students = max(0, min(int(data.get('approx_students') or 0), 100000))
+    except (TypeError, ValueError):
+        approx_students = 0
+    subscription_type = _clean(data, 'subscription_type', 100) or 'المنصة فقط'
+
     result = _execute(
         '''INSERT INTO school_applications
-           (school_name, contact_name, contact_email, contact_phone, study_type, level, gender_type, status)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending')''',
-        (school_name, contact_name, contact_email, contact_phone, study_type, level, gender_type),
+           (school_name, contact_name, contact_email, contact_phone, study_type, level, gender_type,
+            school_type, approx_students, authorized_name, authorized_phone, subscription_type,
+            governorate, district, subdistrict, village, landmark, status)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending')''',
+        (school_name, contact_name, contact_email, contact_phone,
+         _clean(data, 'study_type', 100) or 'صباحي',
+         _clean(data, 'level', 100) or 'ابتدائي',
+         _clean(data, 'gender_type', 50) or 'مختلطة',
+         _clean(data, 'school_type', 50) or 'حكومي', approx_students,
+         _clean(data, 'authorized_name'), _clean(data, 'authorized_phone', 50), subscription_type,
+         governorate, _clean(data, 'district', 150), _clean(data, 'subdistrict', 150),
+         _clean(data, 'village', 150), _clean(data, 'landmark')),
         commit=True,
     )
-    try:
-        from core.email import send_email
-        send_email(
-            contact_email,
-            'طلب انضمام EduFlow',
-            f'تم استلام طلب انضمام مدرسة {school_name}. سيتم مراجعته من الإدارة.',
-        )
-    except Exception:
-        pass
+    if contact_email:
+        try:
+            from core.email import send_email
+            send_email(
+                contact_email,
+                'طلب انضمام EduFlow',
+                f'تم استلام طلب انضمام مدرسة {school_name}. سيتم مراجعته من الإدارة والتواصل معكم.',
+            )
+        except Exception:
+            pass
     return jsonify({'success': True, 'id': (result or {}).get('lastrowid')}), 201
 
 
@@ -472,9 +563,10 @@ def approve_school_application(app_id):
     temp_password = secrets.token_urlsafe(10)
     password_hash = _hash_password(temp_password)
     created = _execute(
-        '''INSERT INTO schools (name, code, password_hash, study_type, level, gender_type)
-           VALUES (%s, %s, %s, %s, %s, %s)''',
-        (row['school_name'], code, password_hash, row['study_type'], row['level'], row['gender_type']),
+        '''INSERT INTO schools (name, code, password_hash, password_enc, study_type, level, gender_type)
+           VALUES (%s, %s, %s, %s, %s, %s, %s)''',
+        (row['school_name'], code, password_hash, _vault_encrypt(temp_password),
+         row['study_type'], row['level'], row['gender_type']),
         commit=True,
     )
     school_id = (created or {}).get('lastrowid')
@@ -499,6 +591,8 @@ def approve_school_application(app_id):
         commit=True,
     )
     try:
+        if not row.get('contact_email'):
+            raise ValueError('no email')
         from core.email import send_email
         send_email(
             row['contact_email'],
