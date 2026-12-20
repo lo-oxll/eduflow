@@ -2,192 +2,335 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>طلب نسخة من منصة EduFlow</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f2a5f">
+<title>طلب انضمام مدرسة | EduFlow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <style>
   :root{
-    --bg:#f3f5fb;--card:#fff;--tx:#14213d;--mut:#6b7488;--bd:#dfe4f0;--in:#f8f9fd;
-    --ac:#2563eb;--ac2:#7c3aed;--ok:#15803d;--bad:#c62828;--sh:0 10px 30px rgba(37,99,235,.10)
+    --bg:#f2f5fb;--card:#fff;--tx:#14213d;--mut:#65708a;--bd:#e0e6f2;--in:#f7f9fd;
+    --ac:#2563eb;--ac2:#1e40af;--gold:#f59e0b;--ok:#15803d;--bad:#c62828;
+    --sh:0 12px 34px rgba(15,42,95,.10);--r:18px
   }
   @media (prefers-color-scheme:dark){
-    :root{--bg:#0b1020;--card:#141b30;--tx:#e8ecf8;--mut:#98a2bd;--bd:#26304d;--in:#0f1528;--ok:#4ade80;--bad:#f87171;--sh:none}
+    :root{--bg:#0a0f1f;--card:#131a30;--tx:#e8ecf8;--mut:#98a2bd;--bd:#26304d;--in:#0e1427;--ok:#4ade80;--bad:#f87171;--sh:none}
   }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--tx);font-family:'Cairo',system-ui,Tahoma,sans-serif;line-height:1.7}
-  .hero{position:relative;background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;text-align:center;padding:2.2rem 1rem 4.2rem}
-  .hero .logo{font-size:2.2rem;margin-bottom:.3rem}
-  .hero h1{margin:0 0 .3rem;font-size:1.6rem;font-weight:800}
-  .hero p{margin:0 auto;max-width:560px;opacity:.92;font-size:.98rem}
-  .back{position:absolute;top:14px;right:16px;color:#fff;text-decoration:none;font-size:.9rem;opacity:.9}
-  main{max-width:820px;margin:-2.8rem auto 3rem;padding:0 1rem;position:relative}
-  .card{background:var(--card);border:1px solid var(--bd);border-radius:18px;box-shadow:var(--sh);padding:1.4rem 1.3rem;margin-bottom:1.1rem}
-  .card h2{display:flex;align-items:center;gap:.6rem;margin:0 0 1rem;font-size:1.08rem}
-  .num{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;font-size:.9rem;font-weight:700}
-  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.9rem 1rem}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--tx);font-family:'Cairo',system-ui,Tahoma,sans-serif;line-height:1.75;
+    padding-bottom:env(safe-area-inset-bottom,0)}
+  a{color:var(--ac)}
+  [hidden]{display:none!important}
+
+  /* ---------- Hero ---------- */
+  .hero{position:relative;overflow:hidden;color:#fff;text-align:center;
+    padding:calc(1.2rem + env(safe-area-inset-top,0px)) 1rem 5.2rem;
+    background:linear-gradient(135deg,#0f2a5f 0%,#1d4ed8 60%,#3b82f6 100%)}
+  .hero::before,.hero::after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.07)}
+  .hero::before{width:320px;height:320px;top:-140px;left:-90px}
+  .hero::after{width:220px;height:220px;bottom:-110px;right:-60px}
+  .hero>*{position:relative;z-index:1}
+  .topbar{max-width:880px;margin:0 auto 1.4rem;display:flex;align-items:center;justify-content:space-between}
+  .brand{display:flex;align-items:center;gap:.55rem;font-weight:800;font-size:1.25rem;color:#fff;text-decoration:none}
+  .brand i{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.16);font-size:1.2rem}
+  .back{color:#fff;text-decoration:none;font-size:.9rem;font-weight:600;padding:.4rem .9rem;border-radius:999px;
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22)}
+  .hero h1{margin:0 0 .5rem;font-size:clamp(1.45rem,5vw,2.1rem);font-weight:800;line-height:1.4}
+  .hero p{margin:0 auto;max-width:600px;opacity:.93;font-size:1rem}
+  .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;margin-top:1.1rem}
+  .chip{display:inline-flex;align-items:center;gap:.4rem;font-size:.82rem;font-weight:600;padding:.3rem .8rem;border-radius:999px;
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2)}
+
+  main{max-width:880px;margin:-3.3rem auto 3rem;padding:0 1rem;position:relative}
+
+  /* ---------- Steps ---------- */
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem;background:var(--card);border:1px solid var(--bd);
+    border-radius:var(--r);box-shadow:var(--sh);padding:1rem;margin-bottom:1.1rem}
+  .step{display:flex;align-items:flex-start;gap:.6rem}
+  .step .ic{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;
+    background:rgba(37,99,235,.10);color:var(--ac);font-size:1rem}
+  .step b{display:block;font-size:.9rem;line-height:1.3}
+  .step small{display:block;color:var(--mut);font-size:.76rem;line-height:1.45;margin-top:.15rem}
+  @media (max-width:640px){
+    .steps{grid-template-columns:1fr;gap:.8rem}
+  }
+
+  /* ---------- Progress ---------- */
+  .progress{position:sticky;top:0;z-index:5;background:var(--bg);padding:.5rem 0 .6rem;margin-bottom:.4rem}
+  .progress .row{display:flex;justify-content:space-between;font-size:.8rem;color:var(--mut);font-weight:600;margin-bottom:.3rem}
+  .bar{height:8px;border-radius:999px;background:var(--bd);overflow:hidden}
+  .bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,var(--ac),#60a5fa);transition:width .3s}
+
+  /* ---------- Cards ---------- */
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);box-shadow:var(--sh);padding:1.3rem 1.25rem;margin-bottom:1.1rem}
+  .card h2{display:flex;align-items:center;gap:.7rem;margin:0 0 1.1rem;padding-bottom:.9rem;border-bottom:1px solid var(--bd);font-size:1.08rem}
+  .card h2 .ic{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;color:#fff;font-size:1rem;
+    background:linear-gradient(135deg,var(--ac),var(--ac2))}
+  .card h2 small{display:block;font-size:.78rem;font-weight:400;color:var(--mut);margin-top:-.15rem}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem}
   .full{grid-column:1/-1}
-  @media (max-width:620px){.grid{grid-template-columns:1fr}}
-  label{display:block;font-weight:600;font-size:.9rem}
-  label .opt{color:var(--mut);font-weight:400;font-size:.8rem}
-  label .req{color:var(--bad)}
+  @media (max-width:640px){.grid{grid-template-columns:1fr}}
+
+  .field{display:block;font-weight:600;font-size:.9rem}
+  .field .opt{color:var(--mut);font-weight:400;font-size:.78rem}
+  .field .req{color:var(--bad)}
+  .control{position:relative;margin-top:.35rem}
+  .control>i{position:absolute;inset-inline-start:.9rem;top:50%;transform:translateY(-50%);color:var(--mut);font-size:.9rem;pointer-events:none}
   input[type=text],input[type=tel],input[type=email],input[type=number],select{
-    width:100%;margin-top:.3rem;padding:.7rem .85rem;border:1.5px solid var(--bd);border-radius:11px;
-    background:var(--in);color:var(--tx);font:inherit;font-size:.95rem;transition:.15s
+    width:100%;padding:.75rem .9rem;border:1.5px solid var(--bd);border-radius:12px;min-height:48px;
+    background:var(--in);color:var(--tx);font:inherit;font-size:1rem;transition:border-color .15s,box-shadow .15s;
+    -webkit-appearance:none;appearance:none
   }
-  input:focus,select:focus{outline:0;border-color:var(--ac);box-shadow:0 0 0 3px rgba(37,99,235,.18)}
-  input.bad,select.bad{border-color:var(--bad)}
+  .control.has-ic input,.control.has-ic select{padding-inline-start:2.5rem}
+  select{padding-inline-end:2.4rem;cursor:pointer;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2365708a' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:left .9rem center}
+  .control.has-ic select{background-position:left .9rem center}
+  input:focus,select:focus{outline:0;border-color:var(--ac);box-shadow:0 0 0 4px rgba(37,99,235,.16)}
+  input.bad,select.bad{border-color:var(--bad);box-shadow:0 0 0 4px rgba(198,40,40,.10)}
   input[dir=ltr]{text-align:right}
-  .plans{display:grid;grid-template-columns:repeat(2,1fr);gap:.8rem}
-  @media (max-width:620px){.plans{grid-template-columns:1fr}}
-  .plan{position:relative;border:1.5px solid var(--bd);border-radius:14px;padding:.9rem 1rem;cursor:pointer;background:var(--in);transition:.15s;display:block}
+  .hint{display:block;color:var(--mut);font-weight:400;font-size:.76rem;margin-top:.25rem}
+
+  /* ---------- Segmented choices ---------- */
+  .seg{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.35rem}
+  .seg label{flex:1 1 0;min-width:90px;position:relative;cursor:pointer}
+  .seg input{position:absolute;opacity:0;pointer-events:none}
+  .seg span{display:flex;align-items:center;justify-content:center;gap:.4rem;min-height:46px;padding:.4rem .6rem;border:1.5px solid var(--bd);border-radius:12px;
+    background:var(--in);font-weight:600;font-size:.92rem;text-align:center;transition:.15s}
+  .seg input:checked+span{border-color:var(--ac);background:rgba(37,99,235,.10);color:var(--ac);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .seg input:focus-visible+span{outline:2px solid var(--ac);outline-offset:2px}
+
+  /* ---------- Plans ---------- */
+  .plans{display:grid;grid-template-columns:repeat(2,1fr);gap:.9rem}
+  @media (max-width:640px){.plans{grid-template-columns:1fr}}
+  .plan{position:relative;display:block;border:1.5px solid var(--bd);border-radius:16px;padding:1rem 1.1rem;cursor:pointer;background:var(--in);transition:.15s}
   .plan input{position:absolute;opacity:0;pointer-events:none}
-  .plan b{display:flex;align-items:center;gap:.5rem}
-  .plan small{display:block;color:var(--mut);font-weight:400;margin-top:.2rem}
-  .plan:has(input:checked){border-color:var(--ac);background:rgba(37,99,235,.08);box-shadow:0 0 0 3px rgba(37,99,235,.14)}
+  .plan .top{display:flex;align-items:center;gap:.6rem;font-weight:800}
+  .plan .top i{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:rgba(37,99,235,.10);color:var(--ac)}
+  .plan small{display:block;color:var(--mut);font-weight:400;margin-top:.45rem;font-size:.84rem;line-height:1.6}
+  .plan .tick{position:absolute;top:.8rem;inset-inline-end:.8rem;width:22px;height:22px;border-radius:50%;border:2px solid var(--bd);display:grid;place-items:center;font-size:.7rem;color:transparent;transition:.15s}
+  .plan:has(input:checked){border-color:var(--ac);background:rgba(37,99,235,.07);box-shadow:0 0 0 4px rgba(37,99,235,.12)}
+  .plan:has(input:checked) .tick{background:var(--ac);border-color:var(--ac);color:#fff}
+  .plan:has(input:focus-visible){outline:2px solid var(--ac);outline-offset:2px}
+
+  /* ---------- Captcha / terms / submit ---------- */
   .captcha{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
-  .q{font-size:1.25rem;font-weight:800;direction:ltr;background:var(--in);border:1.5px dashed var(--ac);border-radius:11px;padding:.4rem 1rem;letter-spacing:.05em}
-  .captcha input{width:110px;margin:0;text-align:center}
-  .icon-btn{border:1.5px solid var(--bd);background:transparent;color:var(--ac);border-radius:10px;padding:.55rem .7rem;cursor:pointer}
-  .terms{display:flex;align-items:flex-start;gap:.55rem;font-weight:400;margin-top:1rem}
-  .terms input{margin-top:.45rem;width:18px;height:18px;accent-color:var(--ac)}
-  .terms a{color:var(--ac)}
-  .submit{width:100%;margin-top:1.1rem;padding:.95rem;border:0;border-radius:13px;font:inherit;font-weight:800;font-size:1.05rem;color:#fff;cursor:pointer;
-    background:linear-gradient(135deg,var(--ac),var(--ac2));box-shadow:0 8px 20px rgba(37,99,235,.28);transition:.15s;display:flex;justify-content:center;align-items:center;gap:.6rem}
+  .q{font-size:1.3rem;font-weight:800;direction:ltr;background:var(--in);border:1.5px dashed var(--ac);border-radius:12px;padding:.35rem 1.1rem;letter-spacing:.06em;min-width:96px;text-align:center}
+  .captcha input{width:110px;text-align:center;font-weight:700}
+  .icon-btn{width:48px;height:48px;border:1.5px solid var(--bd);background:transparent;color:var(--ac);border-radius:12px;cursor:pointer;font-size:1rem}
+  .terms{display:flex;align-items:flex-start;gap:.6rem;font-weight:400;font-size:.9rem;margin-top:1.1rem;cursor:pointer}
+  .terms input{flex:none;margin-top:.35rem;width:20px;height:20px;accent-color:var(--ac)}
+  .submit{width:100%;margin-top:1.2rem;min-height:54px;border:0;border-radius:14px;font:inherit;font-weight:800;font-size:1.08rem;color:#fff;cursor:pointer;
+    background:linear-gradient(135deg,var(--ac),var(--ac2));box-shadow:0 10px 24px rgba(37,99,235,.30);transition:.15s;
+    display:flex;justify-content:center;align-items:center;gap:.6rem}
   .submit:hover{transform:translateY(-1px)}
   .submit:disabled{opacity:.65;cursor:wait;transform:none}
-  .msg{min-height:1.4em;margin-top:.8rem;font-weight:600;font-size:.92rem}
-  .msg.bad{color:var(--bad)}
+  .msg{min-height:1.4em;margin-top:.8rem;font-weight:600;font-size:.92rem;color:var(--bad)}
+  .note{display:flex;gap:.6rem;align-items:flex-start;margin-top:1rem;padding:.75rem .9rem;border-radius:12px;font-size:.82rem;color:var(--mut);
+    background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.28)}
+  .note i{color:var(--gold);margin-top:.25rem}
   .hp{position:absolute;left:-9999px;height:0;overflow:hidden}
-  .done{text-align:center;padding:2rem 1.2rem}
-  .done .tick{width:74px;height:74px;border-radius:50%;background:rgba(21,128,61,.12);color:var(--ok);display:grid;place-items:center;font-size:2.2rem;margin:0 auto 1rem}
-  .done h2{justify-content:center;font-size:1.3rem}
-  .ref{display:inline-block;margin:.6rem 0;padding:.4rem 1.1rem;border-radius:10px;background:var(--in);border:1.5px dashed var(--ac);font-weight:800;direction:ltr}
-  .btn-link{display:inline-block;margin-top:.8rem;padding:.7rem 1.4rem;border-radius:11px;background:var(--ac);color:#fff;text-decoration:none;font-weight:700}
-  [hidden]{display:none!important}
+
+  /* ---------- Done ---------- */
+  .done{text-align:center;padding:2.2rem 1.2rem}
+  .done .tickbig{width:80px;height:80px;border-radius:50%;background:rgba(21,128,61,.12);color:var(--ok);display:grid;place-items:center;font-size:2.3rem;margin:0 auto 1rem}
+  .done h2{justify-content:center;border:0;padding:0;font-size:1.35rem;margin-bottom:.4rem}
+  .done p{color:var(--mut);max-width:460px;margin:.2rem auto}
+  .ref{display:inline-block;margin:.5rem 0;padding:.35rem 1.2rem;border-radius:12px;background:var(--in);border:1.5px dashed var(--ac);font-weight:800;direction:ltr}
+  .btn-link{display:inline-block;margin-top:.9rem;padding:.75rem 1.6rem;border-radius:12px;background:var(--ac);color:#fff;text-decoration:none;font-weight:700}
+
+  footer{text-align:center;color:var(--mut);font-size:.82rem;padding:0 1rem 2rem}
+  footer a{margin:0 .4rem}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
-<div class="hero">
-  <a class="back" href="/"><i class="fas fa-arrow-right"></i> العودة</a>
-  <div class="logo"><i class="fas fa-graduation-cap"></i></div>
-  <h1>اطلب نسخة من منصة EduFlow لمدرستك</h1>
-  <p>املأ المعلومات التالية وسيتواصل معك فريقنا بعد مراجعة الطلب لتسليمك بيانات دخول مدرستك.</p>
-</div>
+
+<header class="hero">
+  <div class="topbar">
+    <a class="brand" href="/"><i class="fas fa-graduation-cap"></i> EduFlow</a>
+    <a class="back" href="/"><i class="fas fa-arrow-right"></i> العودة</a>
+  </div>
+  <h1>طلب انضمام مدرسة إلى منصة EduFlow</h1>
+  <p>املأ المعلومات التالية وسيراجع فريقنا الطلب ويتواصل معك لتسليمك رمز المدرسة وبيانات الدخول.</p>
+  <div class="chips">
+    <span class="chip"><i class="fas fa-shield-halved"></i> بيانات محمية</span>
+    <span class="chip"><i class="fas fa-clock"></i> مراجعة سريعة</span>
+    <span class="chip"><i class="fas fa-headset"></i> دعم فني</span>
+  </div>
+</header>
 
 <main>
+  <section class="steps" aria-label="مراحل الانضمام">
+    <div class="step"><span class="ic"><i class="fas fa-pen-to-square"></i></span><div><b>1. تعبئة الطلب</b><small>أدخل معلومات المدرسة والمدير.</small></div></div>
+    <div class="step"><span class="ic"><i class="fas fa-user-check"></i></span><div><b>2. مراجعة الإدارة</b><small>نراجع الطلب ونتواصل على رقم المدير.</small></div></div>
+    <div class="step"><span class="ic"><i class="fas fa-key"></i></span><div><b>3. تسلّم بيانات الدخول</b><small>رمز المدرسة وكلمة المرور لبدء الاستخدام.</small></div></div>
+  </section>
+
   <form id="applyForm" novalidate autocomplete="off">
     <div class="hp" aria-hidden="true"><label>الموقع<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 
+    <div class="progress" aria-hidden="true">
+      <div class="row"><span>اكتمال الطلب</span><span id="pPct">0%</span></div>
+      <div class="bar"><i id="pBar"></i></div>
+    </div>
+
+    <!-- 1 -->
     <section class="card">
-      <h2><span class="num">1</span> معلومات المدرسة</h2>
+      <h2><span class="ic"><i class="fas fa-school"></i></span><span>معلومات المدرسة<small>البيانات الأساسية للمدرسة</small></span></h2>
       <div class="grid">
-        <label class="full">اسم المدرسة <span class="req">*</span>
-          <input type="text" name="school_name" maxlength="255" required placeholder="مثال: ابتدائية النور للبنين">
+        <label class="field full">اسم المدرسة <span class="req">*</span>
+          <span class="control has-ic"><i class="fas fa-building-columns"></i>
+            <input type="text" name="school_name" maxlength="255" required placeholder="مثال: ابتدائية النور للبنين"></span>
         </label>
-        <label>نوع المدرسة <span class="req">*</span>
-          <select name="school_type"><option>حكومي</option><option>أهلي</option></select>
-        </label>
-        <label>المرحلة <span class="req">*</span>
-          <select name="level">
-            <option>ابتدائي</option><option>متوسطة</option><option>إعدادية</option><option>ثانوية</option>
-          </select>
-        </label>
-        <label>نوع الدراسة <span class="req">*</span>
-          <select name="study_type"><option>صباحي</option><option>مسائي</option></select>
-        </label>
-        <label>نوع المدرسة بحسب الجنس <span class="req">*</span>
-          <select name="gender_type"><option>بنين</option><option>بنات</option><option>مختلطة</option></select>
-        </label>
-        <label class="full">عدد طلاب المدرسة التقريبي
-          <input type="number" name="approx_students" min="0" max="100000" inputmode="numeric" placeholder="مثال: 450">
+
+        <div class="field">نوع المدرسة <span class="req">*</span>
+          <div class="seg">
+            <label><input type="radio" name="school_type" value="حكومي" checked><span>حكومي</span></label>
+            <label><input type="radio" name="school_type" value="أهلي"><span>أهلي</span></label>
+          </div>
+        </div>
+        <div class="field">نوع الدراسة <span class="req">*</span>
+          <div class="seg">
+            <label><input type="radio" name="study_type" value="صباحي" checked><span>صباحي</span></label>
+            <label><input type="radio" name="study_type" value="مسائي"><span>مسائي</span></label>
+          </div>
+        </div>
+
+        <div class="field full">المرحلة الدراسية <span class="req">*</span>
+          <div class="seg">
+            <label><input type="radio" name="level" value="روضة"><span>روضة</span></label>
+            <label><input type="radio" name="level" value="ابتدائي" checked><span>ابتدائي</span></label>
+            <label><input type="radio" name="level" value="متوسطة"><span>متوسطة</span></label>
+            <label><input type="radio" name="level" value="إعدادية"><span>إعدادية</span></label>
+            <label><input type="radio" name="level" value="ثانوية"><span>ثانوية</span></label>
+          </div>
+        </div>
+
+        <div class="field">نوع المدرسة بحسب الجنس <span class="req">*</span>
+          <div class="seg">
+            <label><input type="radio" name="gender_type" value="بنين"><span>بنين</span></label>
+            <label><input type="radio" name="gender_type" value="بنات"><span>بنات</span></label>
+            <label><input type="radio" name="gender_type" value="مختلطة" checked><span>مختلطة</span></label>
+          </div>
+        </div>
+        <label class="field">عدد طلاب المدرسة التقريبي
+          <span class="control has-ic"><i class="fas fa-users"></i>
+            <input type="number" name="approx_students" min="0" max="100000" inputmode="numeric" placeholder="مثال: 450"></span>
         </label>
       </div>
     </section>
 
+    <!-- 2 -->
     <section class="card">
-      <h2><span class="num">2</span> المدير والمخوَّل</h2>
+      <h2><span class="ic"><i class="fas fa-user-tie"></i></span><span>المدير والمخوَّل<small>جهة التواصل لاستلام بيانات الدخول</small></span></h2>
       <div class="grid">
-        <label>اسم المدير (الرباعي) <span class="req">*</span>
-          <input type="text" name="contact_name" maxlength="255" required>
+        <label class="field">اسم المدير (الرباعي) <span class="req">*</span>
+          <span class="control has-ic"><i class="fas fa-user"></i>
+            <input type="text" name="contact_name" maxlength="255" required autocomplete="name"></span>
         </label>
-        <label>رقم هاتف المدير <span class="req">*</span>
-          <input type="tel" name="contact_phone" dir="ltr" inputmode="tel" maxlength="20" required placeholder="07XXXXXXXXX">
+        <label class="field">رقم هاتف المدير <span class="req">*</span>
+          <span class="control has-ic"><i class="fas fa-phone"></i>
+            <input type="tel" name="contact_phone" dir="ltr" inputmode="tel" maxlength="20" required placeholder="07XXXXXXXXX" autocomplete="tel"></span>
         </label>
-        <label>اسم المخوَّل <span class="opt">(اختياري)</span>
-          <input type="text" name="authorized_name" maxlength="255">
+        <label class="field">اسم المخوَّل <span class="opt">(اختياري)</span>
+          <span class="control has-ic"><i class="fas fa-user-shield"></i>
+            <input type="text" name="authorized_name" maxlength="255"></span>
         </label>
-        <label>هاتف المخوَّل <span class="opt">(اختياري)</span>
-          <input type="tel" name="authorized_phone" dir="ltr" inputmode="tel" maxlength="20">
+        <label class="field">هاتف المخوَّل <span class="opt">(اختياري)</span>
+          <span class="control has-ic"><i class="fas fa-phone"></i>
+            <input type="tel" name="authorized_phone" dir="ltr" inputmode="tel" maxlength="20" placeholder="07XXXXXXXXX"></span>
         </label>
-        <label class="full">البريد الإلكتروني <span class="opt">(اختياري — لاستلام بيانات الدخول)</span>
-          <input type="email" name="contact_email" dir="ltr" maxlength="255" placeholder="name@example.com">
+        <label class="field full">البريد الإلكتروني <span class="opt">(اختياري)</span>
+          <span class="control has-ic"><i class="fas fa-envelope"></i>
+            <input type="email" name="contact_email" dir="ltr" maxlength="255" placeholder="name@example.com" autocomplete="email"></span>
+          <span class="hint">يُستخدم لإشعارك باستلام الطلب، وإرسال بيانات الدخول عند تفعيل البريد.</span>
         </label>
       </div>
     </section>
 
+    <!-- 3 -->
     <section class="card">
-      <h2><span class="num">3</span> نوع الاشتراك</h2>
+      <h2><span class="ic"><i class="fas fa-layer-group"></i></span><span>نوع الاشتراك<small>اختر الباقة المناسبة لمدرستك</small></span></h2>
       <div class="plans">
         <label class="plan"><input type="radio" name="subscription_type" value="المنصة فقط" checked>
-          <b><i class="fas fa-laptop-code"></i> المنصة فقط</b>
+          <span class="tick"><i class="fas fa-check"></i></span>
+          <span class="top"><i class="fas fa-laptop-code"></i> المنصة فقط</span>
           <small>إدارة الطلاب والمعلمين والدرجات والجداول والتقارير.</small>
         </label>
         <label class="plan"><input type="radio" name="subscription_type" value="المنصة وبطاقات الحضور">
-          <b><i class="fas fa-id-card"></i> المنصة وبطاقات الحضور</b>
+          <span class="tick"><i class="fas fa-check"></i></span>
+          <span class="top"><i class="fas fa-id-card"></i> المنصة وبطاقات الحضور</span>
           <small>إضافةً إلى المنصة: شاشة تمرير بطاقات NFC لتسجيل الحضور والانصراف.</small>
         </label>
       </div>
     </section>
 
+    <!-- 4 -->
     <section class="card">
-      <h2><span class="num">4</span> العنوان</h2>
+      <h2><span class="ic"><i class="fas fa-location-dot"></i></span><span>العنوان<small>موقع المدرسة</small></span></h2>
       <div class="grid">
-        <label>المحافظة <span class="req">*</span>
-          <select name="governorate" required>
-            <option value="">اختر المحافظة</option>
-            <option>بغداد</option><option>البصرة</option><option>نينوى</option><option>أربيل</option>
-            <option>السليمانية</option><option>دهوك</option><option>كركوك</option><option>الأنبار</option>
-            <option>صلاح الدين</option><option>ديالى</option><option>واسط</option><option>بابل</option>
-            <option>كربلاء</option><option>النجف</option><option>القادسية</option><option>ذي قار</option>
-            <option>ميسان</option><option>المثنى</option>
-          </select>
+        <label class="field full">المحافظة <span class="req">*</span>
+          <span class="control has-ic"><i class="fas fa-map"></i>
+            <select name="governorate" required>
+              <option value="">اختر المحافظة</option>
+              <option>بغداد</option><option>البصرة</option><option>نينوى</option><option>أربيل</option>
+              <option>السليمانية</option><option>دهوك</option><option>كركوك</option><option>الأنبار</option>
+              <option>صلاح الدين</option><option>ديالى</option><option>واسط</option><option>بابل</option>
+              <option>كربلاء</option><option>النجف</option><option>القادسية</option><option>ذي قار</option>
+              <option>ميسان</option><option>المثنى</option>
+            </select></span>
         </label>
-        <label>القضاء <span class="opt">(اختياري)</span><input type="text" name="district" maxlength="150"></label>
-        <label>الناحية <span class="opt">(اختياري)</span><input type="text" name="subdistrict" maxlength="150"></label>
-        <label>القرية / الحي <span class="opt">(اختياري)</span><input type="text" name="village" maxlength="150"></label>
-        <label class="full">أقرب نقطة دالة <span class="opt">(اختياري)</span>
-          <input type="text" name="landmark" maxlength="255" placeholder="مثال: قرب جامع ...">
-        </label>
+        <label class="field">القضاء <span class="opt">(اختياري)</span>
+          <span class="control"><input type="text" name="district" maxlength="150"></span></label>
+        <label class="field">الناحية <span class="opt">(اختياري)</span>
+          <span class="control"><input type="text" name="subdistrict" maxlength="150"></span></label>
+        <label class="field">القرية / الحي <span class="opt">(اختياري)</span>
+          <span class="control"><input type="text" name="village" maxlength="150"></span></label>
+        <label class="field">أقرب نقطة دالة <span class="opt">(اختياري)</span>
+          <span class="control"><input type="text" name="landmark" maxlength="255" placeholder="مثال: قرب جامع ..."></span></label>
       </div>
     </section>
 
+    <!-- 5 -->
     <section class="card">
-      <h2><span class="num">5</span> التحقق والإرسال</h2>
+      <h2><span class="ic"><i class="fas fa-shield-halved"></i></span><span>التحقق والإرسال<small>خطوة أخيرة قبل إرسال الطلب</small></span></h2>
       <div class="captcha">
         <span>حلّ المعادلة:</span>
         <span class="q" id="captchaQ">…</span>
         <span>=</span>
         <input type="text" id="captchaA" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="الجواب">
-        <button type="button" class="icon-btn" id="captchaRefresh" title="سؤال جديد"><i class="fas fa-rotate"></i></button>
+        <button type="button" class="icon-btn" id="captchaRefresh" title="سؤال جديد" aria-label="سؤال جديد"><i class="fas fa-rotate"></i></button>
       </div>
+
       <label class="terms">
         <input type="checkbox" name="accepted_terms" required>
         <span>أوافق على <a href="/terms.html" target="_blank" rel="noopener">شروط الاستخدام</a> و<a href="/privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a></span>
       </label>
+
+      <div class="note"><i class="fas fa-circle-info"></i>
+        <span>تتم الموافقة على الطلب يدوياً من الإدارة. بعد الموافقة نتواصل معك على رقم المدير لتسليمك بيانات الدخول.</span></div>
+
       <button type="submit" class="submit" id="submitBtn"><i class="fas fa-paper-plane"></i> إرسال الطلب</button>
-      <div class="msg bad" id="msg" role="alert" aria-live="polite"></div>
+      <div class="msg" id="msg" role="alert" aria-live="polite"></div>
     </section>
   </form>
 
   <section class="card done" id="done" hidden>
-    <div class="tick"><i class="fas fa-check"></i></div>
+    <div class="tickbig"><i class="fas fa-check"></i></div>
     <h2>تم استلام طلبك بنجاح</h2>
     <p>سنراجع الطلب ونتواصل معك على رقم المدير قريباً لتسليمك رمز المدرسة وكلمة المرور.</p>
     <div>رقم الطلب: <span class="ref" id="refNo"></span></div>
     <div><a class="btn-link" href="/">العودة إلى الصفحة الرئيسية</a></div>
   </section>
 </main>
+
+<footer>
+  <a href="/terms.html">شروط الاستخدام</a>·<a href="/privacy.html">سياسة الخصوصية</a>
+  <div>© EduFlow — نظام إدارة المدارس المتكامل</div>
+</footer>
 
 <script>
 (function () {
@@ -197,7 +340,10 @@
   var btn = document.getElementById('submitBtn');
   var qEl = document.getElementById('captchaQ');
   var aEl = document.getElementById('captchaA');
+  var pBar = document.getElementById('pBar');
+  var pPct = document.getElementById('pPct');
   var captchaToken = '';
+  var SEND_HTML = '<i class="fas fa-paper-plane"></i> إرسال الطلب';
 
   function loadCaptcha() {
     qEl.textContent = '…'; aEl.value = ''; captchaToken = '';
@@ -208,11 +354,31 @@
   }
   document.getElementById('captchaRefresh').addEventListener('click', loadCaptcha);
 
+  function updateProgress() {
+    var f = form.elements, done = 0, total = 6;
+    if (f.school_name.value.trim()) done++;
+    if (f.contact_name.value.trim()) done++;
+    var d = f.contact_phone.value.replace(/\D/g, '');
+    if (d.length >= 10 && d.length <= 15) done++;
+    if (f.governorate.value) done++;
+    if (aEl.value.trim()) done++;
+    if (f.accepted_terms.checked) done++;
+    var pct = Math.round(done / total * 100);
+    pBar.style.width = pct + '%';
+    pPct.textContent = pct + '%';
+  }
+
   function fail(text, el) {
     msg.textContent = text;
-    if (el) { el.classList.add('bad'); el.focus(); }
+    if (el) {
+      el.classList.add('bad');
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+    }
   }
-  form.addEventListener('input', function (e) { e.target.classList.remove('bad'); });
+  form.addEventListener('input', function (e) { e.target.classList.remove('bad'); msg.textContent = ''; updateProgress(); });
+  form.addEventListener('change', updateProgress);
+  aEl.addEventListener('input', updateProgress);
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
@@ -224,6 +390,8 @@
     if (!f.contact_name.value.trim()) return fail('أدخل اسم المدير', f.contact_name);
     var digits = f.contact_phone.value.replace(/\D/g, '');
     if (digits.length < 10 || digits.length > 15) return fail('أدخل رقم هاتف المدير بشكل صحيح', f.contact_phone);
+    var em = f.contact_email.value.trim();
+    if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return fail('البريد الإلكتروني غير صحيح', f.contact_email);
     if (!f.governorate.value) return fail('اختر المحافظة', f.governorate);
     if (!aEl.value.trim()) return fail('أجب عن سؤال التحقق', aEl);
     if (!f.accepted_terms.checked) return fail('يجب الموافقة على الشروط والخصوصية');
@@ -245,6 +413,7 @@
       });
     }).then(function (j) {
       form.hidden = true;
+      document.querySelector('.steps').hidden = true;
       document.getElementById('refNo').textContent = j.id ? ('#' + j.id) : '—';
       document.getElementById('done').hidden = false;
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -252,11 +421,12 @@
       msg.textContent = err.message;
       loadCaptcha();
       btn.disabled = false;
-      btn.innerHTML = '<i class="fas fa-paper-plane"></i> إرسال الطلب';
+      btn.innerHTML = SEND_HTML;
     });
   });
 
   loadCaptcha();
+  updateProgress();
 })();
 </script>
 </body>
