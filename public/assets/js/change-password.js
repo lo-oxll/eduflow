@@ -68,8 +68,26 @@
   fab.addEventListener('click', open);
 
   function mount() {
-    document.body.appendChild(fab); document.body.appendChild(overlay);
-    setInterval(function () { fab.style.display = token() ? 'block' : 'none'; }, 1000);
+    document.body.appendChild(overlay);
+    // الزر في الشريط العلوي بجانب تسجيل الخروج؛ الاحتياطي: زر عائم إن لم يوجد الشريط
+    var logoutBtn = document.querySelector('header [onclick^="logout"], .header-controls [onclick^="logout"]');
+    var shownDisplay = 'block';
+    if (logoutBtn && logoutBtn.parentNode) {
+      fab.className = logoutBtn.className;
+      fab.style.cssText = 'cursor:pointer;display:none';
+      fab.textContent = '';
+      var ic = document.createElement('i');
+      ic.className = 'fas fa-key';
+      fab.appendChild(ic);
+      fab.appendChild(document.createTextNode(' تغيير كلمة السر'));
+      logoutBtn.parentNode.insertBefore(fab, logoutBtn);
+      shownDisplay = getComputedStyle(logoutBtn).display === 'flex' ? 'flex' : 'inline-flex';
+    } else {
+      document.body.appendChild(fab);
+    }
+    function sync() { fab.style.display = token() ? shownDisplay : 'none'; }
+    sync();
+    setInterval(sync, 1000);
   }
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
 })();
