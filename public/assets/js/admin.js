@@ -94,6 +94,7 @@ async function fetchSchools() {
         
         console.log('Schools array:', schools); // Debug: Log schools array
         renderSchoolsTable();
+        loadSchoolPasswords();
     } catch (error) {
         console.error('Error fetching schools:', error);
         alert('حدث خطأ في جلب بيانات المدارس: ' + error.message);
@@ -161,6 +162,7 @@ function renderSchoolsTable() {
                 </button>
             </td>
             <td class="pw-cell">
+                <div class="pw-current" id="pwcur-${school.id}" dir="ltr" style="margin-bottom:4px;font-family:monospace;cursor:pointer" title="اضغط للنسخ" onclick="copySchoolPassword(${school.id})">${schoolPasswords[school.id] ? escapeHtmlPw(schoolPasswords[school.id]) : '<span style="color:#888;font-family:inherit">—</span>'}</div>
                 <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
                     <input type="text" id="pw-${school.id}" dir="ltr" autocomplete="off" spellcheck="false"
                            placeholder="كلمة مرور جديدة" aria-label="كلمة مرور المدرسة الجديدة" style="width:140px">
@@ -185,6 +187,28 @@ function renderSchoolsTable() {
     `).join('');
 }
 
+// كلمات سر المدارس الحالية (تظهر للمدير حتى لو غيّرتها المدرسة)
+let schoolPasswords = {};
+function escapeHtmlPw(v) {
+    return String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+async function loadSchoolPasswords() {
+    try {
+        const response = await fetch('/api/admin/school-passwords', { credentials: 'same-origin', headers: getAuthHeaders() });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) return;
+        schoolPasswords = {};
+        (data.schools || []).forEach(s => { if (s.password) schoolPasswords[s.id] = s.password; });
+        Object.keys(schoolPasswords).forEach(id => {
+            const el = document.getElementById(`pwcur-${id}`);
+            if (el) el.textContent = schoolPasswords[id];
+        });
+    } catch (e) { /* ignore */ }
+}
+function copySchoolPassword(id) {
+    if (schoolPasswords[id]) copyToClipboard(schoolPasswords[id]);
+}
+
 // توليد كلمة مرور عشوائية لحساب المدرسة
 function generateSchoolPassword(id) {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -196,7 +220,7 @@ function generateSchoolPassword(id) {
     if (input) input.value = pw;
 }
 
-// تعيين كلمة مرور لحساب المدرسة (تُخزَّن مشفّرة ولا يمكن عرضها لاحقاً)
+// تعيين كلمة مرور لحساب المدرسة (تُحفظ مشفّرة ويراها المدير)
 async function setSchoolPassword(id) {
     const input = document.getElementById(`pw-${id}`);
     const out = document.getElementById(`pwres-${id}`);
@@ -224,7 +248,10 @@ async function setSchoolPassword(id) {
         out.appendChild(document.createTextNode('تم الحفظ — كلمة المرور: '));
         out.appendChild(code);
         input.value = '';
-        showNotification('تم تعيين كلمة المرور. سجّلها الآن فلن تظهر مرة أخرى', 'success');
+        schoolPasswords[id] = password;
+        const curEl = document.getElementById(`pwcur-${id}`);
+        if (curEl) curEl.textContent = password;
+        showNotification('تم تعيين كلمة المرور', 'success');
     } catch (error) {
         showNotification(error.message, 'error');
     }
