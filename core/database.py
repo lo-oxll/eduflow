@@ -519,14 +519,6 @@ def group_concat_sql(expression, separator=','):
     return f"GROUP_CONCAT({expression}, '{separator}')"
 
 
-def group_concat_distinct_sql(expression, separator=', '):
-    """DISTINCT aggregate join. SQLite only allows a single-argument DISTINCT
-    aggregate, so it joins with its default comma; PostgreSQL uses STRING_AGG."""
-    if get_database_dialect() == 'postgresql':
-        return f"STRING_AGG(DISTINCT {expression}::text, '{separator}')"
-    return f"GROUP_CONCAT(DISTINCT {expression})"
-
-
 def get_database_info():
     dialect = get_database_dialect()
     if dialect == 'postgresql':
@@ -705,6 +697,11 @@ def create_tables():
         except Exception as e:
             if 'duplicate column' not in str(e).lower() and 'already exists' not in str(e).lower():
                 print(f"[INFO] schools.password_hash: {e}")
+        try:
+            cursor.execute("ALTER TABLE schools ADD COLUMN password_enc TEXT NULL")
+        except Exception as e:
+            if 'duplicate column' not in str(e).lower() and 'already exists' not in str(e).lower():
+                print(f"[INFO] schools.password_enc: {e}")
         
         # Add is_suspended column if it doesn't exist (for existing databases)
         try:
@@ -768,6 +765,11 @@ def create_tables():
         except Exception as e:
             if 'duplicate column' not in str(e).lower() and 'already exists' not in str(e).lower():
                 print(f"[INFO] students.password_hash: {e}")
+        try:
+            cursor.execute("ALTER TABLE students ADD COLUMN password_enc TEXT NULL")
+        except Exception as e:
+            if 'duplicate column' not in str(e).lower() and 'already exists' not in str(e).lower():
+                print(f"[INFO] students.password_enc: {e}")
         
         # Create indexes for students table (SQLite doesn't support IF NOT EXISTS)
         try:
@@ -913,6 +915,11 @@ def create_tables():
         except Exception as e:
             if 'duplicate column' not in str(e).lower() and 'already exists' not in str(e).lower():
                 print(f"[INFO] teachers.password_hash: {e}")
+        try:
+            cursor.execute("ALTER TABLE teachers ADD COLUMN password_enc TEXT NULL")
+        except Exception as e:
+            if 'duplicate column' not in str(e).lower() and 'already exists' not in str(e).lower():
+                print(f"[INFO] teachers.password_enc: {e}")
         try:
             cursor.execute('CREATE INDEX idx_teachers_school ON teachers(school_id)')
         except Exception as e:
@@ -1414,7 +1421,7 @@ def generate_school_code():
     import random
     import string
     timestamp = str(int(time.time() * 1000))[-6:]
-    random_str = ''.join(secrets.SystemRandom().choices(string.ascii_uppercase + string.digits, k=3))
+    random_str = ''.join(random.choices(string.ascii_uppercase + string.digits, k=3))
     return f"SCH-{timestamp}-{random_str}"
 
 def get_unique_school_code():
@@ -1448,7 +1455,7 @@ def generate_teacher_code():
     # Use multiple entropy sources for maximum uniqueness
     timestamp_ns = str(int(time.time() * 1000000000))[-5:]  # Nanosecond timestamp
     timestamp_ms = str(int(time.time() * 1000))[-3:]       # Millisecond timestamp
-    random_part = ''.join(secrets.SystemRandom().choices(string.ascii_uppercase + string.digits, k=4))
+    random_part = ''.join(random.choices(string.ascii_uppercase + string.digits, k=4))
     
     # Add process-specific entropy
     process_entropy = str(hash(str(time.process_time())))[-2:]
@@ -1495,9 +1502,9 @@ def get_unique_teacher_code(school_id):
             attempts += 1
             
             if attempts > 100:
-                extra_random = ''.join(secrets.SystemRandom().choices(string.ascii_uppercase + string.digits, k=2))
+                extra_random = ''.join(random.choices(string.ascii_uppercase + string.digits, k=2))
                 timestamp = str(int(time.time() * 1000000000))[-5:]
-                additional_random = ''.join(secrets.SystemRandom().choices(string.ascii_uppercase + string.digits, k=2))
+                additional_random = ''.join(random.choices(string.ascii_uppercase + string.digits, k=2))
                 code = f"TCHR-{timestamp}-{extra_random}{additional_random}"
             
             if attempts % 100 == 0:
@@ -1770,8 +1777,8 @@ def get_school_teachers_with_assignments(school_id, academic_year_id=None):
         if academic_year_id:
             query = '''
                 SELECT t.*, 
-                       COALESCE(__SUBJ__, '') as subject_names,
-                       COALESCE(__CLS__, '') as assigned_classes,
+                       COALESCE(STRING_AGG(DISTINCT s.name, ', '), '') as subject_names,
+                       COALESCE(STRING_AGG(DISTINCT tca.class_name, ', '), '') as assigned_classes,
                        COUNT(DISTINCT tca.id) as assignment_count
                 FROM teachers t
                 LEFT JOIN teacher_subjects ts ON t.id = ts.teacher_id
@@ -1781,13 +1788,12 @@ def get_school_teachers_with_assignments(school_id, academic_year_id=None):
                 GROUP BY t.id
                 ORDER BY t.full_name
             '''
-            query = query.replace('__SUBJ__', group_concat_distinct_sql('s.name')).replace('__CLS__', group_concat_distinct_sql('tca.class_name'))
             cursor.execute(query, (academic_year_id, school_id))
         else:
             query = '''
                 SELECT t.*, 
-                       COALESCE(__SUBJ__, '') as subject_names,
-                       COALESCE(__CLS__, '') as assigned_classes,
+                       COALESCE(STRING_AGG(DISTINCT s.name, ', '), '') as subject_names,
+                       COALESCE(STRING_AGG(DISTINCT tca.class_name, ', '), '') as assigned_classes,
                        COUNT(DISTINCT tca.id) as assignment_count
                 FROM teachers t
                 LEFT JOIN teacher_subjects ts ON t.id = ts.teacher_id
@@ -1797,7 +1803,6 @@ def get_school_teachers_with_assignments(school_id, academic_year_id=None):
                 GROUP BY t.id
                 ORDER BY t.full_name
             '''
-            query = query.replace('__SUBJ__', group_concat_distinct_sql('s.name')).replace('__CLS__', group_concat_distinct_sql('tca.class_name'))
             cursor.execute(query, (school_id,))
         return cursor.fetchall()
     finally:
