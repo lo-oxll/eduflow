@@ -118,12 +118,12 @@ function renderSchoolsTable() {
     // Check if schools is an array
     if (!Array.isArray(schools)) {
         console.error('Schools is not an array:', schools);
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 2rem;">لا توجد مدارس مسجلة</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align: center; padding: 2rem;">لا توجد مدارس مسجلة</td></tr>';
         return;
     }
 
     if (schools.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 2rem;">لا توجد مدارس مسجلة</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align: center; padding: 2rem;">لا توجد مدارس مسجلة</td></tr>';
         return;
     }
 
@@ -160,6 +160,11 @@ function renderSchoolsTable() {
                 <button class="action-btn btn-info" onclick="openGradeLevelsModal(${school.id}, '${school.name}')" title="إدارة المستويات">
                     <i class="fas fa-layer-group"></i>
                 </button>
+            </td>
+            <td style="text-align:center;">
+                <input type="checkbox" class="nfc-toggle" ${school.nfc_enabled ? 'checked' : ''}
+                       onchange="toggleSchoolNfc(${school.id}, this)"
+                       aria-label="تفعيل بطاقات NFC لمدرسة ${escapeHtmlPw(school.name || '')}">
             </td>
             <td class="pw-cell">
                 <div class="pw-current" id="pwcur-${school.id}" dir="ltr" style="margin-bottom:4px;font-family:monospace;cursor:pointer" title="اضغط للنسخ" onclick="copySchoolPassword(${school.id})">${schoolPasswords[school.id] ? escapeHtmlPw(schoolPasswords[school.id]) : '<span style="color:#888;font-family:inherit">—</span>'}</div>
@@ -267,7 +272,8 @@ async function addSchool(e) {
         name: formData.get('name'),
         study_type: formData.get('study_type'),
         level: formData.get('stage'), // Use the stage directly as the level
-        gender_type: formData.get('gender_type')
+        gender_type: formData.get('gender_type'),
+        nfc_enabled: formData.get('nfc_enabled') === 'on'
     };
     
     // Validate that stage is set
@@ -305,6 +311,29 @@ async function updateSchoolField(id, field, value) {
     const school = schools.find(s => s.id === id);
     if (school) {
         school[field] = value;
+    }
+}
+
+// تفعيل/تعطيل بطاقات NFC والقارئات لمدرسة (يُحفظ فوراً في الخادم)
+async function toggleSchoolNfc(id, checkbox) {
+    const enabled = checkbox.checked;
+    checkbox.disabled = true;
+    try {
+        const response = await fetch(`/api/schools/${id}/nfc`, {
+            method: 'PUT',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ enabled })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error_ar || result.error || 'تعذّر الحفظ');
+        const school = schools.find(s => s.id === id);
+        if (school) school.nfc_enabled = result.nfc_enabled ? 1 : 0;
+        showNotification(result.message || 'تم الحفظ', 'success');
+    } catch (error) {
+        checkbox.checked = !enabled;
+        showNotification(error.message, 'error');
+    } finally {
+        checkbox.disabled = false;
     }
 }
 

@@ -984,6 +984,12 @@ const defaultGradeLevels = {
     ]
 };
 
+// مرحلة المدرسة تُخزَّن بصيغة المؤنث (متوسطة/ثانوية/إعدادية) بينما مفاتيح القوالب بصيغة المذكر
+function defaultGradeLevelsFor(schoolLevel) {
+    const key = { 'متوسطة': 'متوسط', 'ثانوية': 'ثانوي', 'إعدادية': 'إعدادي' }[schoolLevel] || schoolLevel;
+    return defaultGradeLevels[key] || [];
+}
+
 // Fix educational levels mapping to match HTML form options
 let educationalLevels = {
     "ابتدائي": "ابتدائي",
@@ -992,8 +998,22 @@ let educationalLevels = {
     "إعدادي": "إعدادي"
 };
 
+// ميزات المدرسة المفعّلة من مدير النظام (حالياً: بطاقات NFC) — يُخفى القسم افتراضياً حتى يتأكد الخادم
+async function applySchoolFeatures() {
+    const section = document.getElementById('nfcAttendanceSection');
+    if (!section || !currentSchool || !currentSchool.id) return;
+    try {
+        const response = await fetch(`/api/school/${currentSchool.id}/features`, { headers: getAuthHeaders() });
+        const result = await response.json().catch(() => ({}));
+        section.style.display = (response.ok && result.nfc_enabled) ? '' : 'none';
+    } catch (error) {
+        section.style.display = 'none';
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     checkAuthAndLoadSchool();
+    applySchoolFeatures();
     setupEventListeners();
     setupBulkRegistration();
     setupKeyboardShortcuts();
@@ -1137,12 +1157,12 @@ async function loadGradeLevels() {
             gradeLevels = result.grade_levels.map(gl => gl.name);
         } else {
             // Fall back to default grade levels based on school level
-            gradeLevels = defaultGradeLevels[currentSchool.level] || [];
+            gradeLevels = defaultGradeLevelsFor(currentSchool.level);
         }
     } catch (error) {
         console.error('Error fetching grade levels:', error);
         // Fall back to default grade levels
-        gradeLevels = defaultGradeLevels[currentSchool.level] || [];
+        gradeLevels = defaultGradeLevelsFor(currentSchool.level);
     }
     
     // Generate HTML for grade levels
@@ -5119,180 +5139,194 @@ function openSubjectsModal() {
 }
 
 // Performance Analytics Functions
-function showPerformanceAnalytics() {
-    // Show the performance analytics section
-    document.getElementById('performanceAnalyticsSection').style.display = 'block';
-    
-    // Populate grade level dropdown
+// المصدر: جدولا student_grades / student_attendance للسنة الدراسية (عبر /analytics-data)،
+// وليس أعمدة JSON القديمة في جدول الطلاب التي تكون فارغة للبيانات الحديثة.
+let performanceData = { grades: {}, attendance: {} };
+
+async function fetchPerformanceData() {
+    performanceData = { grades: {}, attendance: {} };
+    if (!currentSchool || !currentSchool.id) return;
+    try {
+        const qs = selectedAcademicYearId ? `?academic_year_id=${encodeURIComponent(selectedAcademicYearId)}` : '';
+        const response = await fetch(`/api/school/${currentSchool.id}/analytics-data${qs}`, { headers: getAuthHeaders() });
+        const result = await response.json().catch(() => ({}));
+        if (response.ok && result.success) {
+            performanceData = { grades: result.grades || {}, attendance: result.attendance || {} };
+        } else {
+            showNotification(result.error_ar || 'تعذّر تحميل بيانات تحليل الأداء', 'error');
+        }
+    } catch (error) {
+        console.error('Error loading analytics data:', error);
+        showNotification('تعذّر تحميل بيانات تحليل الأداء', 'error');
+    }
+}
+
+function analyticsGradesOf(student) {
+    return performanceData.grades[String(student.id)] || {};
+}
+
+function analyticsAttendanceOf(student) {
+    return performanceData.attendance[String(student.id)] || {};
+}
+
+async function showPerformanceAnalytics() {
+    const section = document.getElementById('performanceAnalyticsSection');
+    section.style.display = 'block';
+    await fetchPerformanceData();
+
+    // الصفوف: من طلاب المدرسة فقط
     const gradeSelect = document.getElementById('analyticsGradeLevel');
-    gradeSelect.innerHTML = '<option value="">اختر الصف</option>';
-    
-    // Get unique grade levels from students
-    const gradeLevels = [...new Set(students.map(student => student.grade))];
-    gradeLevels.forEach(grade => {
+    gradeSelect.innerHTML = '<option value="">كل الصفوف</option>';
+    [...new Set(students.map(student => student.grade))].filter(Boolean).forEach(grade => {
         const option = document.createElement('option');
         option.value = grade;
         option.textContent = grade;
         gradeSelect.appendChild(option);
     });
-    
-    // Populate subjects dropdown
+
+    // المواد: التي لها درجات مسجلة فعلاً، مع مواد المدرسة
     const subjectSelect = document.getElementById('analyticsSubject');
     subjectSelect.innerHTML = '<option value="">جميع المواد</option>';
-    
-    // Get unique subjects
-    const allSubjects = [...new Set(subjects.map(subject => subject.name))];
-    allSubjects.forEach(subject => {
+    const names = new Set(subjects.map(subject => subject.name));
+    Object.values(performanceData.grades).forEach(bySubject => Object.keys(bySubject).forEach(n => names.add(n)));
+    [...names].filter(Boolean).forEach(name => {
         const option = document.createElement('option');
-        option.value = subject;
-        option.textContent = subject;
+        option.value = name;
+        option.textContent = name;
         subjectSelect.appendChild(option);
     });
-    
-    // Load initial analytics
+
     loadPerformanceAnalytics();
+    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function fillAnalyticsList(listId, items, emptyText) {
+    const list = document.getElementById(listId);
+    list.innerHTML = '';
+    if (!items.length) {
+        const li = document.createElement('li');
+        li.textContent = emptyText;
+        list.appendChild(li);
+        return;
+    }
+    items.forEach(item => {
+        const li = document.createElement('li');
+        if (item.student) {
+            const name = document.createElement('strong');
+            name.textContent = item.student.full_name;
+            li.appendChild(name);
+            li.appendChild(document.createTextNode(' '));
+            const code = document.createElement('code');
+            code.className = 'code-btn';
+            code.style.cssText = 'min-width:auto; font-size:0.8rem; padding: 0.1rem 0.3rem;';
+            code.textContent = item.student.student_code;
+            code.addEventListener('click', () => copyToClipboard(item.student.student_code));
+            li.appendChild(code);
+            li.appendChild(document.createTextNode(' - ' + Number(item.prediction.score).toFixed(1) + '%'));
+        } else {
+            li.textContent = item;
+        }
+        list.appendChild(li);
+    });
 }
 
 function loadPerformanceAnalytics() {
     const selectedGrade = document.getElementById('analyticsGradeLevel').value;
     const selectedSubject = document.getElementById('analyticsSubject').value;
-    
-    // Filter students based on selection
+
     let filteredStudents = students;
     if (selectedGrade) {
         filteredStudents = filteredStudents.filter(student => student.grade === selectedGrade);
     }
-    
+
+    const emptyDistribution = { excellent: 0, good: 0, average: 0, poor: 0 };
+    const emptyAttendance = { present: 0, absent: 0, late: 0, excused: 0 };
+
     if (filteredStudents.length === 0) {
-        // Reset indicators
         document.getElementById('avgGrade').textContent = '0';
         document.getElementById('passRate').textContent = '0%';
         document.getElementById('attendanceRate').textContent = '0%';
         document.getElementById('excellenceRate').textContent = '0%';
+        updateCharts(emptyDistribution, emptyAttendance);
+        fillAnalyticsList('topStudentsList', [], 'لا يوجد طلاب في هذا الصف');
+        fillAnalyticsList('strugglingStudentsList', [], 'لا يوجد طلاب في هذا الصف');
+        fillAnalyticsList('recommendationsList', [], 'اختر صفاً فيه طلاب لعرض التوصيات');
         return;
     }
-    
-    // Calculate performance indicators
-    let totalGrades = 0;
-    let gradeCount = 0;
-    let passCount = 0;
-    let presentCount = 0;
-    let totalCount = 0;
-    let excellenceCount = 0;
-    
-    // Data for charts
-    const gradeDistribution = { excellent: 0, good: 0, average: 0, poor: 0 };
-    const attendanceDistribution = { present: 0, absent: 0, late: 0, excused: 0 };
-    
+
+    let totalGrades = 0, gradeCount = 0, passCount = 0, excellenceCount = 0;
+    let presentCount = 0, totalCount = 0;
+    const gradeDistribution = { ...emptyDistribution };
+    const attendanceDistribution = { ...emptyAttendance };
+
     filteredStudents.forEach(student => {
-        // Calculate grades - only use data for the current academic year
-        for (const subject in student.grades) {
-            // If a specific subject is selected, only calculate for that subject
+        const maxGrade = getMaxGradeForStudent(student);
+        const scale = maxGrade === 10 ? 0.1 : 1;
+        const studentGrades = analyticsGradesOf(student);
+        for (const subject in studentGrades) {
             if (selectedSubject && subject !== selectedSubject) continue;
-            
-            const subjectGrades = student.grades[subject];
+            const subjectGrades = studentGrades[subject];
             for (const period in subjectGrades) {
                 const grade = parseInt(subjectGrades[period]) || 0;
-                if (grade > 0) {
-                    totalGrades += grade;
-                    gradeCount++;
-                    
-                    // Check if student passed (assuming 50% is passing)
-                    const maxGrade = getMaxGradeForStudent(student);
-                    const passThreshold = maxGrade === 10 ? 5 : 50;
-                    if (grade >= passThreshold) {
-                        passCount++;
-                    }
-                    
-                    // Check for excellence (assuming 90% is excellence)
-                    if (grade >= (maxGrade === 10 ? 9 : 90)) {
-                        excellenceCount++;
-                        gradeDistribution.excellent++;
-                    } else if (grade >= (maxGrade === 10 ? 7 : 70)) {
-                        gradeDistribution.good++;
-                    } else if (grade >= (maxGrade === 10 ? 5 : 50)) {
-                        gradeDistribution.average++;
-                    } else {
-                        gradeDistribution.poor++;
-                    }
+                if (grade <= 0) continue;
+                totalGrades += grade;
+                gradeCount++;
+                if (grade >= 50 * scale) passCount++;
+                if (grade >= 90 * scale) {
+                    excellenceCount++;
+                    gradeDistribution.excellent++;
+                } else if (grade >= 70 * scale) {
+                    gradeDistribution.good++;
+                } else if (grade >= 50 * scale) {
+                    gradeDistribution.average++;
+                } else {
+                    gradeDistribution.poor++;
                 }
             }
         }
-        
-        // Calculate attendance - only use data for the current academic year
-        for (const date in student.attendance) {
-            const dayAttendance = student.attendance[date];
-            for (const subject in dayAttendance) {
-                // If a specific subject is selected, only calculate for that subject
-                if (selectedSubject && subject !== selectedSubject) continue;
-                
-                totalCount++;
-                const status = dayAttendance[subject];
-                if (status === 'حاضر') {
-                    presentCount++;
-                    attendanceDistribution.present++;
-                } else if (status === 'غائب') {
-                    attendanceDistribution.absent++;
-                } else if (status === 'متأخر') {
-                    attendanceDistribution.late++;
-                } else if (status === 'إجازة') {
-                    attendanceDistribution.excused++;
-                }
-            }
+
+        // الحضور اليومي لا يرتبط بمادة، فلا يتأثر بفلتر المادة
+        const days = analyticsAttendanceOf(student);
+        for (const status in days) {
+            const n = Number(days[status]) || 0;
+            totalCount += n;
+            if (status === 'present') { presentCount += n; attendanceDistribution.present += n; }
+            else if (status === 'absent') { attendanceDistribution.absent += n; }
+            else if (status === 'late') { presentCount += n; attendanceDistribution.late += n; }
+            else { attendanceDistribution.excused += n; }
         }
     });
-    
-    // Update indicators
-    const avgGrade = gradeCount > 0 ? (totalGrades / gradeCount).toFixed(1) : 0;
+
+    const avgGrade = gradeCount > 0 ? (totalGrades / gradeCount).toFixed(1) : '0';
     const passRate = gradeCount > 0 ? ((passCount / gradeCount) * 100).toFixed(1) + '%' : '0%';
     const attendanceRate = totalCount > 0 ? ((presentCount / totalCount) * 100).toFixed(1) + '%' : '0%';
     const excellenceRate = gradeCount > 0 ? ((excellenceCount / gradeCount) * 100).toFixed(1) + '%' : '0%';
-    
+
     document.getElementById('avgGrade').textContent = avgGrade;
     document.getElementById('passRate').textContent = passRate;
     document.getElementById('attendanceRate').textContent = attendanceRate;
     document.getElementById('excellenceRate').textContent = excellenceRate;
-    
-    // Update charts
+
     updateCharts(gradeDistribution, attendanceDistribution);
-    
-    // Generate AI predictions
-    if (aiModel) {
-        const predictions = aiModel.predictStudentOutcomes(filteredStudents);
-        
-        // Update top performers list
-        const topList = document.getElementById('topStudentsList');
-        topList.innerHTML = '';
-        predictions.topPerformers.slice(0, 3).forEach(prediction => {
-            const li = document.createElement('li');
-            li.innerHTML = `<strong>${prediction.student.full_name}</strong> <code class="code-btn" style="min-width:auto; font-size:0.8rem; padding: 0.1rem 0.3rem;" onclick="copyToClipboard('${prediction.student.student_code}')">${prediction.student.student_code}</code> - ${(prediction.prediction.score).toFixed(1)}%`;
-            topList.appendChild(li);
-        });
-        
-        // Update struggling students list
-        const strugglingList = document.getElementById('strugglingStudentsList');
-        strugglingList.innerHTML = '';
-        predictions.strugglingStudents.slice(0, 3).forEach(prediction => {
-            const li = document.createElement('li');
-            li.innerHTML = `<strong>${prediction.student.full_name}</strong> <code class="code-btn" style="min-width:auto; font-size:0.8rem; padding: 0.1rem 0.3rem;" onclick="copyToClipboard('${prediction.student.student_code}')">${prediction.student.student_code}</code> - ${(prediction.prediction.score).toFixed(1)}%`;
-            strugglingList.appendChild(li);
-        });
-        
-        // Update recommendations list
-        const recommendationsList = document.getElementById('recommendationsList');
-        recommendationsList.innerHTML = '';
-        
-        // Get overall recommendations based on class performance
-        const avgPerformance = predictions.topPerformers.length > 0 ? 
-            predictions.topPerformers.reduce((sum, p) => sum + p.prediction.score, 0) / predictions.topPerformers.length : 0;
-        
-        const classRecommendations = generateRecommendations(avgPerformance, avgGrade, parseFloat(attendanceRate));
-        classRecommendations.slice(0, 3).forEach(rec => {
-            const li = document.createElement('li');
-            li.textContent = rec;
-            recommendationsList.appendChild(li);
-        });
+
+    if (gradeCount === 0) {
+        const msg = 'لا توجد درجات مسجلة لهذه السنة الدراسية';
+        fillAnalyticsList('topStudentsList', [], msg);
+        fillAnalyticsList('strugglingStudentsList', [], msg);
+        fillAnalyticsList('recommendationsList', [], 'سجّل الدرجات ليظهر التحليل');
+        return;
     }
+
+    // تنبؤات النموذج: نمرّر درجات السنة الحالية للنموذج (يقرأ student.grades)
+    const analyzed = filteredStudents.map(s => Object.assign({}, s, { grades: analyticsGradesOf(s) }));
+    const predictions = aiModel.predictStudentOutcomes(analyzed);
+    fillAnalyticsList('topStudentsList', predictions.topPerformers.slice(0, 3), 'لا يوجد متفوقون متوقعون بعد');
+    fillAnalyticsList('strugglingStudentsList', predictions.strugglingStudents.slice(0, 3), 'لا يوجد طلاب متأخرون متوقعون');
+
+    const avgPerformance = predictions.topPerformers.length > 0
+        ? predictions.topPerformers.reduce((sum, p) => sum + p.prediction.score, 0) / predictions.topPerformers.length : 0;
+    fillAnalyticsList('recommendationsList',
+        generateRecommendations(avgPerformance, avgGrade, parseFloat(attendanceRate)).slice(0, 3), '');
 }
 
 function updateCharts(gradeDistribution, attendanceDistribution) {
