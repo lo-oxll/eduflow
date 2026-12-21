@@ -95,6 +95,8 @@ try:
 except Exception as exc:
     print(f'[WARN] Commercial blueprints not registered: {exc}')
 
+from core.routes.transfers import terminal_kind, record_placement, purge_expired_transfers
+
 # حضور البطاقات (NFC) — يُدار بدخول مدير EduFlow نفسه عبر nfc_bridge.
 if os.getenv('NFC_ENABLED', '1') != '0':
     try:
@@ -170,6 +172,30 @@ def add_security_headers(response):
 
 # Initialize database
 init_db()
+
+
+def _start_purge_thread():
+    """يحذف دورياً بيانات الطلاب المنقولين خارج النظام بعد مرور سنة على تنزيل سجلهم."""
+    import threading
+    import time as _time
+
+    def loop():
+        _time.sleep(60)
+        while True:
+            try:
+                n = purge_expired_transfers()
+                if n:
+                    print(f'[INFO] purged {n} transferred-out students')
+            except Exception as exc:  # noqa: BLE001
+                print(f'[WARN] transfer purge failed: {exc}')
+            _time.sleep(6 * 3600)
+
+    threading.Thread(target=loop, daemon=True, name='transfer-purge').start()
+
+
+if os.getenv('EDUFLOW_PURGE_ENABLED', '1') != '0' and not os.getenv('PYTEST_CURRENT_TEST'):
+    _start_purge_thread()
+
 enable_rls_on_public_tables()  # Supabase: block the public REST API (no-op on SQLite)
 
 # Setup security middleware
@@ -871,7 +897,8 @@ def school_credentials():
         'FROM teachers WHERE school_id = %s ORDER BY full_name', (school_id,))
     students = _query_all(
         'SELECT id, full_name, student_code, grade, room, password_hash, password_enc '
-        'FROM students WHERE school_id = %s ORDER BY grade, room, full_name', (school_id,))
+        "FROM students WHERE school_id = %s AND COALESCE(status, 'active') <> 'transferred_out' "
+        'ORDER BY grade, room, full_name', (school_id,))
     return jsonify({
         'success': True,
         'teachers': [{
@@ -1050,7 +1077,7 @@ def student_login():
 
     student = _fetch_one(
         '''SELECT s.id, s.school_id, s.full_name, s.student_code, s.grade, s.branch,
-                  s.room, s.password_hash, sch.name AS school_name,
+                  s.room, s.password_hash, s.status, sch.name AS school_name,
                   sch.is_suspended AS school_suspended
            FROM students s
            JOIN schools sch ON s.school_id = sch.id
@@ -1071,6 +1098,12 @@ def student_login():
         return jsonify({
             'error': 'School account is suspended',
             'error_ar': 'حساب المدرسة موقوف'
+        }), 403
+
+    if student.get('status') == 'transferred_out':
+        return jsonify({
+            'error': 'Student transferred out of the system',
+            'error_ar': 'تم نقل الطالب إلى مدرسة خارج النظام'
         }), 403
 
     security_middleware.account_lockout.reset_failed_attempts(lock_key)
@@ -1341,7 +1374,7 @@ def get_students(school_id):
     if scope_error:
         return scope_error
 
-    query = 'SELECT * FROM students WHERE school_id = %s ORDER BY created_at DESC'
+    query = "SELECT * FROM students WHERE school_id = %s AND COALESCE(status, 'active') <> 'transferred_out' ORDER BY created_at DESC"
     students = []
     pool = get_mysql_pool()
     if not pool:
@@ -3784,7 +3817,8 @@ def get_school_analytics_data(school_id):
             cur.execute('''SELECT sg.student_id, sg.subject_name, sg.month1, sg.month2, sg.midterm,
                                   sg.month3, sg.month4, sg.final
                            FROM student_grades sg JOIN students s ON s.id = sg.student_id
-                           WHERE s.school_id = %s AND sg.academic_year_id = %s''', (school_id, year_id))
+                           WHERE s.school_id = %s AND sg.academic_year_id = %s
+                             AND COALESCE(s.status, 'active') = 'active' ''', (school_id, year_id))
             periods = ('month1', 'month2', 'midterm', 'month3', 'month4', 'final')
             for r in cur.fetchall():
                 grades.setdefault(str(r['student_id']), {})[r['subject_name']] = {
@@ -3793,6 +3827,7 @@ def get_school_analytics_data(school_id):
             cur.execute('''SELECT sa.student_id, sa.status, COUNT(*) AS n
                            FROM student_attendance sa JOIN students s ON s.id = sa.student_id
                            WHERE s.school_id = %s AND sa.academic_year_id = %s
+                             AND COALESCE(s.status, 'active') = 'active'
                            GROUP BY sa.student_id, sa.status''', (school_id, year_id))
             for r in cur.fetchall():
                 attendance.setdefault(str(r['student_id']), {})[r['status']] = int(r['n'])
@@ -3970,9 +4005,14 @@ def promote_student(student_id):
                 if year:
                     new_academic_year_id = year['id']
         
-        # Update the student's grade level ONLY
-        # Historical grades remain in student_grades table associated with their original academic year
-        # No grades are copied, transferred, or modified during promotion
+        if terminal_kind(student.get('grade')):
+            return jsonify({
+                'error': 'Final grade of the stage',
+                'error_ar': 'هذا آخر صف في المرحلة: نتيجته النهائية امتحان وزاري. استخدم «إنهاء المرحلة» ثم أرسل سجله للمدرسة التالية.'
+            }), 409
+
+        # الدرجات تبقى كما هي مربوطة بالطالب والسنة؛ نسجّل فقط أين كان في هذه السنة قبل الترقية
+        record_placement(cur, student, 'promoted', new_academic_year_id)
         cur.execute('UPDATE students SET grade = %s, updated_at = CURRENT_TIMESTAMP WHERE id = %s', 
                    (new_grade, student_id))
         
@@ -4067,9 +4107,11 @@ def promote_multiple_students():
                         if year:
                             current_academic_year_id = year['id']
                 
-                # Update the student's grade level ONLY
-                # Historical grades remain in student_grades table associated with their original academic year
-                # No grades are copied, transferred, or modified during promotion
+                if terminal_kind(student.get('grade')):
+                    failed_promotions.append({'id': student_id, 'reason': 'آخر صف في المرحلة (امتحان وزاري)'})
+                    continue
+
+                record_placement(cur, student, 'promoted', current_academic_year_id)
                 cur.execute('UPDATE students SET grade = %s, updated_at = CURRENT_TIMESTAMP WHERE id = %s', 
                            (new_grade, student_id))
                 
@@ -4168,6 +4210,10 @@ def get_student_history(student_id):
                 'notes': record['notes']
             }
         
+        cur.execute('''SELECT academic_year_id, school_name, grade, room, result, note, created_at
+                       FROM student_placements WHERE student_id = %s ORDER BY id''', (student_id,))
+        placements = [dict(r, created_at=str(r['created_at'])) for r in cur.fetchall()]
+
         # Convert JSON fields if needed
         if isinstance(student.get('detailed_scores'), str):
             try:
@@ -4189,7 +4235,8 @@ def get_student_history(student_id):
         'student': student,
         'academic_history': {
             'grades': grades_by_year,
-            'attendance': attendance_by_year
+            'attendance': attendance_by_year,
+            'placements': placements
         }
     })
 
