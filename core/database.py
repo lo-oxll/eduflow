@@ -157,6 +157,13 @@ class _PgCursor:
             if row is not None:
                 self.lastrowid = row['id'] if isinstance(row, dict) or hasattr(row, 'keys') else row[0]
 
+    # UPDATE/DELETE لا تُرجع صفوفاً: psycopg2 يرمي خطأ عند fetch، بعكس SQLite/MySQL
+    def fetchone(self):
+        return None if self._cursor.description is None else self._cursor.fetchone()
+
+    def fetchall(self):
+        return [] if self._cursor.description is None else self._cursor.fetchall()
+
     def __getattr__(self, name):
         return getattr(self._cursor, name)
 
