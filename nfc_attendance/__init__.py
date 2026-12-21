@@ -1213,7 +1213,8 @@ def _eduflow_db_path():
 _EF_STUDENTS_SQL = (
     "SELECT s.id, s.school_id, s.full_name, s.student_code, s.grade, s.room, "
     "sc.name AS school_name FROM students s JOIN schools sc ON sc.id = s.school_id "
-    "WHERE COALESCE(sc.is_suspended, 0) = 0 {flt} ORDER BY s.school_id, s.full_name")
+    "WHERE COALESCE(sc.is_suspended, 0) = 0 AND COALESCE(s.status, 'active') = 'active' {flt} "
+    "ORDER BY s.school_id, s.full_name")
 _EF_TEACHERS_SQL = (
     "SELECT t.id, t.school_id, t.full_name, t.teacher_code, t.specialization, "
     "t.grade_level, sc.name AS school_name FROM teachers t JOIN schools sc ON sc.id = t.school_id "
@@ -1376,6 +1377,23 @@ def _sync_eduflow_people(school_id=None):
         q("INSERT INTO nfc_teacher_subjects (teacher_id,subject_id) VALUES (:t,:s)", t=tid, s=sid)
         res["links_added"] += 1
     return res
+
+
+def archive_eduflow_student(school_id, student_id):
+    """طالب غادر مدرسته: يُؤرشف في وحدة البطاقات وتُفكّ بطاقته (تبقى سجلات حضوره القديمة)."""
+    ref = f"eduflow:{school_id}:{student_id}"
+    for r in q("SELECT id FROM nfc_students WHERE external_ref=:r", r=ref):
+        q("DELETE FROM nfc_cards WHERE student_id=:s", s=r["id"])
+        q("UPDATE nfc_students SET active=0 WHERE id=:s", s=r["id"])
+
+
+def purge_eduflow_student(school_id, student_id):
+    """حذف نهائي لكل ما يخص الطالب في وحدة البطاقات (بعد انقضاء مدة الاحتفاظ)."""
+    ref = f"eduflow:{school_id}:{student_id}"
+    for r in q("SELECT id FROM nfc_students WHERE external_ref=:r", r=ref):
+        for table in ("nfc_cards", "nfc_attendance"):
+            q(f"DELETE FROM {table} WHERE student_id=:s", s=r["id"])
+        q("DELETE FROM nfc_students WHERE id=:s", s=r["id"])
 
 
 def _auto_sync_eduflow():
