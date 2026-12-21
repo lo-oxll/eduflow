@@ -128,7 +128,7 @@ def enforce_plan_limit(school_id: int, kind: str):
         }), 403
 
     if kind == 'student':
-        count = _execute('SELECT COUNT(*) AS c FROM students WHERE school_id = %s', (school_id,), fetchone=True)
+        count = _execute("SELECT COUNT(*) AS c FROM students WHERE school_id = %s AND COALESCE(status, 'active') <> 'transferred_out'", (school_id,), fetchone=True)
         used = (count['rows'] or {}).get('c', 0) if count else 0
         limit = row.get('max_students')
         if limit is not None and int(used) >= int(limit):

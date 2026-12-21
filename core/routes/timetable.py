@@ -399,7 +399,7 @@ def import_classes():
     added = 0
     try:
         cur = conn.cursor(dictionary=True)
-        rows = _all(cur, 'SELECT DISTINCT grade, room FROM students WHERE school_id=%s', (sid,))
+        rows = _all(cur, "SELECT DISTINCT grade, room FROM students WHERE school_id=%s AND COALESCE(status,'active')='active'", (sid,))
         for r in rows:
             grade, room = _grade_label(r['grade']), (r['room'] or '').strip()
             if not grade or not room:
@@ -771,7 +771,7 @@ def lock_slot(slot_id):
 
 # ------------------------------------------------------- attendance linkage
 def _class_students(cur, sid, klass):
-    rows = _all(cur, 'SELECT id, full_name, student_code, grade, room FROM students WHERE school_id=%s', (sid,))
+    rows = _all(cur, "SELECT id, full_name, student_code, grade, room FROM students WHERE school_id=%s AND COALESCE(status,'active')='active'", (sid,))
     g_, s_ = _norm(klass['grade_level']), _norm(klass['section'])
     return sorted([r for r in rows if _norm(_grade_label(r['grade'])) == g_ and _norm(r['room']) == s_],
                   key=lambda r: r['full_name'])
