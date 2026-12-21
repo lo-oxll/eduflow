@@ -88,8 +88,47 @@
       });
   }
 
+  var stream = null, frame = document.createElement('canvas'), scanT = null;
+  function stopCam() {
+    clearTimeout(scanT);
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); }
+    stream = null; $('#cam').hidden = true; $('#qr').textContent = 'مسح QR بالكاميرا';
+  }
+  function tick() {
+    if (!stream) return;
+    var v = $('#cam');
+    if (v.readyState === v.HAVE_ENOUGH_DATA) {
+      frame.width = v.videoWidth; frame.height = v.videoHeight;
+      var x = frame.getContext('2d', { willReadFrequently: true });
+      x.drawImage(v, 0, 0);
+      var d = x.getImageData(0, 0, frame.width, frame.height);
+      var code = window.jsQR(d.data, d.width, d.height);
+      var m = code && /^EF:([0-9A-F]{4,32})$/.exec(code.data);
+      if (m) { accept(m[1]); }
+    }
+    scanT = setTimeout(tick, 200);
+  }
+  var opening = false;
+  function toggleCam() {
+    if (stream) { stopCam(); return; }
+    if (opening) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { show('bad', 'الكاميرا غير متاحة', 'افتح الصفحة في Safari أو Chrome عبر https'); return; }
+    opening = true;
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function (s) {
+      opening = false; stream = s; var v = $('#cam'); v.srcObject = s; v.hidden = false;
+      $('#qr').textContent = 'إيقاف الكاميرا'; lockScreen(); tick();
+      return v.play();
+    }).catch(function (e) {
+      opening = false; stopCam();
+      show('bad', 'تعذّر تشغيل الكاميرا', e && e.name === 'NotAllowedError' ? 'اسمح للموقع باستخدام الكاميرا' : '');
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState !== 'visible') { stopCam(); } });
+
   function onReading(ev) {
-    var uid = normUid(ev && ev.serialNumber);
+    accept(normUid(ev && ev.serialNumber));
+  }
+  function accept(uid) {
     if (uid.length < 4) { beep(false); show('bad', 'لم يُقرأ رقم البطاقة', 'جرّب مرة أخرى'); return; }
     var now = Date.now();
     if (uid === lastUid && now - lastAt < 3000) { lastAt = now; return; } // الهاتف يكرر الحدث ما دامت البطاقة ملاصقة
@@ -177,6 +216,7 @@
     }
     $('#reg').addEventListener('click', register);
     $('#start').addEventListener('click', startScan);
+    $('#qr').addEventListener('click', toggleCam);
     $('#unreg').addEventListener('click', unregister);
     if (!window.isSecureContext) { show('bad', 'يتطلب HTTPS', 'افتح الرابط عبر https'); }
     var c = creds();
