@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"><script src="/assets/js/viewport.js"></script>
   <title>EduFlow - نظام إدارة المدارس المتكامل</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -27,6 +27,7 @@
     .quick-btn.primary{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:#2563eb;color:#fff}
     .single-portal .roles-grid{max-width:420px;margin-inline:auto}
   </style>
+<style>:root:root body .roles-grid{grid-template-columns:1fr 1fr}:root:root body .roles-grid .role-card.admin{grid-column:1/-1}:root:root body.single-portal .roles-grid{grid-template-columns:1fr}</style>
 </head>
 <body>
   <!-- Skip to main content link -->
@@ -113,7 +114,7 @@
             </button>
           </div>
 
-          <a class="role-card attendance animate-fade-in card-hover-effect" href="/nfc/attendance" style="text-decoration:none;color:inherit" aria-label="الحضور - شاشة تمرير البطاقات">
+          <a class="role-card attendance animate-fade-in card-hover-effect" href="/attendance-login.html" style="text-decoration:none;color:inherit" aria-label="الحضور - شاشة تمرير البطاقات">
             <div class="role-icon">
               <i class="fas fa-address-card" aria-hidden="true"></i>
             </div>
