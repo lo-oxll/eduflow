@@ -536,11 +536,11 @@ async function loginStudent(e) {
         const result = await response.json();
         
         if (result.error) {
-            alert(result.error);
+            alert(result.error_ar || result.error);
         } else {
             currentStudent = result.student;
             localStorage.setItem('student', JSON.stringify(currentStudent));
-            if (result.token) localStorage.setItem('student_token', result.token);
+            if (result.token) { localStorage.setItem('student_token', result.token); localStorage.setItem('token', result.token); }
             showPortal();
             displayStudentData();
         }

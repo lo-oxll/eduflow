@@ -22,6 +22,25 @@
   box.appendChild(el('h3', 'margin:0 0 4px;font-size:1.1rem', 'تغيير كلمة السر'));
   box.appendChild(el('p', 'margin:0 0 12px;color:#666;font-size:.85rem', 'الرمز الخاص بك ثابت ولا يتغير، تتغير كلمة السر فقط.'));
 
+  var mine = el('div', 'display:none;background:#eff6ff;border-radius:8px;padding:10px;margin-bottom:12px');
+  var mineText = el('span', 'font-weight:700;direction:ltr;unicode-bidi:embed');
+  var mineBtn = el('button', 'float:left;border:0;background:none;color:#2563eb;font:inherit;cursor:pointer', 'إظهار');
+  mineBtn.type = 'button';
+  var myPw = '';
+  function paint(visible) { mineText.textContent = visible ? myPw : '••••••'; mineBtn.textContent = visible ? 'إخفاء' : 'إظهار'; }
+  mineBtn.addEventListener('click', function () { paint(mineBtn.textContent === 'إظهار'); });
+  mine.appendChild(el('span', '', 'رمز حسابك الحالي: ')); mine.appendChild(mineText); mine.appendChild(mineBtn);
+  box.appendChild(mine);
+  function loadMine() {
+    mine.style.display = 'none'; myPw = '';
+    if (role === 'school') return;
+    var h = token() ? { Authorization: 'Bearer ' + token() } : {};
+    fetch('/api/portal/my-password', { credentials: 'same-origin', headers: h })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j.password) { myPw = j.password; paint(false); mine.style.display = 'block'; } })
+      .catch(function () {});
+  }
+
   function field(label) {
     var w = el('label', 'display:block;margin-bottom:10px;font-size:.9rem', label);
     var i = el('input', 'display:block;width:100%;margin-top:4px;padding:9px 10px;border:1px solid #ccc;border-radius:8px;font-size:1rem;direction:ltr;box-sizing:border-box');
@@ -30,7 +49,8 @@
     return i;
   }
   var cur = field('كلمة السر الحالية');
-  var nw = field('كلمة السر الجديدة (8 أحرف على الأقل)');
+  var minLen = role === 'school' ? 8 : 6;
+  var nw = field('كلمة السر الجديدة (' + minLen + ' خانات على الأقل)');
   var cf = field('أعد كتابة كلمة السر الجديدة للتأكيد');
   var msg = el('div', 'min-height:1.3em;font-size:.9rem;margin-bottom:8px');
   box.appendChild(msg);
@@ -42,11 +62,11 @@
   overlay.appendChild(box);
 
   function show(text, ok) { msg.textContent = text; msg.style.color = ok ? '#15803d' : '#b91c1c'; }
-  function open() { cur.value = nw.value = cf.value = ''; show('', true); overlay.style.display = 'flex'; cur.focus(); }
+  function open() { cur.value = nw.value = cf.value = ''; show('', true); overlay.style.display = 'flex'; loadMine(); cur.focus(); }
   function hide() { overlay.style.display = 'none'; }
 
   save.addEventListener('click', function () {
-    if (nw.value.length < 8) return show('كلمة السر يجب أن تكون 8 أحرف على الأقل', false);
+    if (nw.value.length < minLen) return show('كلمة السر يجب أن تكون ' + minLen + ' خانات على الأقل', false);
     if (nw.value !== cf.value) return show('كلمة السر وتأكيدها غير متطابقتين', false);
     save.disabled = true;
     var headers = { 'Content-Type': 'application/json' };
