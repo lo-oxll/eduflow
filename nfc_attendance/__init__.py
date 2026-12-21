@@ -21,7 +21,7 @@ import time
 from datetime import date, datetime, timedelta
 from urllib.parse import urlparse
 
-from flask import (Blueprint, Response, abort, current_app, g, jsonify, redirect, render_template,
+from flask import (make_response, Blueprint, Response, abort, current_app, g, jsonify, redirect, render_template,
                    request, session, stream_with_context, url_for)
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import IntegrityError
@@ -799,7 +799,10 @@ def attendance_page():
 @bp.get("/phone")
 def phone_page():
     """صفحة تحوّل هاتفاً يدعم NFC إلى قارئ بعيد (Web NFC). لا أسرار فيها: المسحات تُرسل بمفتاح الجهاز."""
-    return render_template("nfc/phone.html")
+    resp = make_response(render_template("nfc/phone.html"))
+    # الكاميرا (مسح QR) مسموحة لهذه الصفحة فقط؛ server.py يمنعها افتراضياً عبر setdefault
+    resp.headers["Permissions-Policy"] = "camera=(self), geolocation=(), microphone=()"
+    return resp
 
 
 @bp.get("/live")
@@ -1144,7 +1147,8 @@ def students():
     sql = ("SELECT s.id,s.name,s.class_name,s.info,s.address,s.school_id,c.uid FROM nfc_students s "
            "LEFT JOIN nfc_cards c ON c.student_id=s.id WHERE COALESCE(s.active,1)=1"
            + _and("s.school_id", _sid(), p) + " ORDER BY s.class_name, s.name")
-    return jsonify(q(sql, **p))
+    rows, schools = q(sql, **p), _schools_info()
+    return jsonify([dict(r, school_name=schools.get(r["school_id"], {}).get("name") or "") for r in rows])
 
 
 @bp.post("/api/students")
