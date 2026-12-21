@@ -985,7 +985,7 @@ def school_login():
 
     school = _fetch_one(
         'SELECT id, code, name, study_type, level, gender_type, is_suspended, '
-        'suspended_reason, password_hash FROM schools WHERE code = %s',
+        'suspended_reason, password_hash, nfc_enabled FROM schools WHERE code = %s',
         (code,)
     )
 
@@ -1024,6 +1024,7 @@ def school_login():
             'study_type': school['study_type'],
             'level': school['level'],
             'gender_type': school['gender_type'],
+            'nfc_enabled': bool(school.get('nfc_enabled')),
         }
     })
     resp.set_cookie('eduflow_token', token, max_age=24 * 3600, httponly=True,
@@ -1130,6 +1131,7 @@ def add_school():
     study_type = data.get('study_type')
     level = data.get('level')
     gender_type = data.get('gender_type')
+    nfc_enabled = 1 if data.get('nfc_enabled') in (True, 1, '1', 'true', 'True') else 0
     
     if level and level not in STAGE_TO_LEVEL_MAPPING.values():
         level = STAGE_TO_LEVEL_MAPPING.get(level, level)
@@ -1142,9 +1144,9 @@ def add_school():
         
     code = get_unique_school_code()
     
-    query = """INSERT INTO schools (name, code, study_type, level, gender_type) 
-               VALUES (%s, %s, %s, %s, %s)"""
-    params = (name, code, study_type, level, gender_type)
+    query = """INSERT INTO schools (name, code, study_type, level, gender_type, nfc_enabled) 
+               VALUES (%s, %s, %s, %s, %s, %s)"""
+    params = (name, code, study_type, level, gender_type, nfc_enabled)
     
     school = None
     pool = get_mysql_pool()
@@ -1208,6 +1210,49 @@ def update_school(school_id):
         'message': 'تم تحديث المدرسة بنجاح',
         'school': dict(school)
     })
+
+@app.route('/api/schools/<int:school_id>/nfc', methods=['PUT'])
+@roles_required('admin')
+@scoped
+def set_school_nfc(school_id):
+    """تفعيل/تعطيل ميزة بطاقات NFC والقارئات لمدرسة واحدة (مدير النظام فقط)."""
+    data = request.get_json(silent=True) or {}
+    if 'enabled' not in data:
+        return jsonify({'error': 'enabled is required', 'error_ar': 'قيمة التفعيل مطلوبة'}), 400
+    enabled = 1 if data.get('enabled') in (True, 1, '1', 'true', 'True') else 0
+
+    pool = get_mysql_pool()
+    if not pool:
+        return jsonify({'error': 'Database connection failed', 'error_ar': 'فشل الاتصال بقاعدة البيانات'}), 500
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute('UPDATE schools SET nfc_enabled = %s, updated_at = CURRENT_TIMESTAMP WHERE id = %s',
+                    (enabled, school_id))
+        conn.commit()
+        cur.execute('SELECT id, name, nfc_enabled FROM schools WHERE id = %s', (school_id,))
+        school = cur.fetchone()
+    finally:
+        conn.close()
+    if not school:
+        return jsonify({'error': 'School not found', 'error_ar': 'لم يتم العثور على المدرسة'}), 404
+    return jsonify({'success': True, 'school_id': school['id'], 'nfc_enabled': bool(school['nfc_enabled']),
+                    'message': 'تم تفعيل بطاقات NFC للمدرسة' if enabled else 'تم تعطيل بطاقات NFC للمدرسة'})
+
+
+@app.route('/api/school/<int:school_id>/features', methods=['GET'])
+@roles_required('admin', 'school', 'teacher', 'student')
+@scoped
+def get_school_features(school_id):
+    """الميزات المفعّلة لمدرسة (يقرؤها مديرها ومعلموها وطلابها) لإظهار/إخفاء أقسام الواجهة."""
+    scope_error = ensure_school_scope(school_id)
+    if scope_error:
+        return scope_error
+    row = _fetch_one('SELECT nfc_enabled FROM schools WHERE id = %s', (school_id,))
+    if not row:
+        return jsonify({'error': 'School not found', 'error_ar': 'لم يتم العثور على المدرسة'}), 404
+    return jsonify({'success': True, 'nfc_enabled': bool(row.get('nfc_enabled'))})
+
 
 @app.route('/api/schools/<int:school_id>', methods=['DELETE'])
 @roles_required('admin')
@@ -3709,6 +3754,54 @@ def get_class_averages(school_id):
         return jsonify({'success': True, 'averages': averages})
     finally:
         conn.close()
+
+@app.route('/api/school/<int:school_id>/analytics-data', methods=['GET'])
+@roles_required('admin', 'school')
+@scoped
+def get_school_analytics_data(school_id):
+    """درجات وحضور طلاب المدرسة للسنة الدراسية، من جدولي student_grades وstudent_attendance
+    (المصدر الفعلي للبيانات)، لتغذية تحليل الأداء في لوحة المدرسة."""
+    scope_error = ensure_school_scope(school_id)
+    if scope_error:
+        return scope_error
+
+    year_id = request.args.get('academic_year_id', type=int)
+    pool = get_mysql_pool()
+    if not pool:
+        return jsonify({'error': 'Database connection failed', 'error_ar': 'فشل الاتصال بقاعدة البيانات'}), 500
+
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        if not year_id:
+            year_name, _start, _end = get_current_academic_year_name()
+            cur.execute('SELECT id FROM system_academic_years WHERE name = %s', (year_name,))
+            row = cur.fetchone()
+            year_id = row['id'] if row else None
+
+        grades, attendance = {}, {}
+        if year_id:
+            cur.execute('''SELECT sg.student_id, sg.subject_name, sg.month1, sg.month2, sg.midterm,
+                                  sg.month3, sg.month4, sg.final
+                           FROM student_grades sg JOIN students s ON s.id = sg.student_id
+                           WHERE s.school_id = %s AND sg.academic_year_id = %s''', (school_id, year_id))
+            periods = ('month1', 'month2', 'midterm', 'month3', 'month4', 'final')
+            for r in cur.fetchall():
+                grades.setdefault(str(r['student_id']), {})[r['subject_name']] = {
+                    k: int(r[k] or 0) for k in periods}
+
+            cur.execute('''SELECT sa.student_id, sa.status, COUNT(*) AS n
+                           FROM student_attendance sa JOIN students s ON s.id = sa.student_id
+                           WHERE s.school_id = %s AND sa.academic_year_id = %s
+                           GROUP BY sa.student_id, sa.status''', (school_id, year_id))
+            for r in cur.fetchall():
+                attendance.setdefault(str(r['student_id']), {})[r['status']] = int(r['n'])
+
+        return jsonify({'success': True, 'academic_year_id': year_id,
+                        'grades': grades, 'attendance': attendance})
+    finally:
+        conn.close()
+
 
 @app.route('/api/student/<int:student_id>/attendance/<int:academic_year_id>', methods=['GET'])
 @roles_required('admin', 'school', 'student')

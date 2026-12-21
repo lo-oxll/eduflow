@@ -54,6 +54,15 @@ def login_check():
         return _deny()
     g.nfc_sso_user = data
     role = data.get("role")
+    if role in ("school", "teacher"):
+        # الميزة تعمل فقط للمدارس التي فعّلها لها مدير النظام (schools.nfc_enabled)
+        from nfc_attendance import school_nfc_enabled
+        own = data.get("id") if role == "school" else data.get("school_id")
+        if not school_nfc_enabled(own):
+            msg = "ميزة بطاقات NFC غير مفعّلة لمدرستكم — تواصل مع إدارة النظام"
+            if request.path.startswith("/nfc/api/"):
+                return jsonify(error=msg), 403
+            return msg, 403
     if role in ("admin", "school"):
         if request.method not in ("GET", "HEAD", "OPTIONS") and not _same_origin():
             if request.path.startswith("/nfc/api/"):
