@@ -33,3 +33,21 @@ def test_first_password_becomes_account_password(client, db):
     assert client.post("/api/teacher/login", json={"teacher_code": "FP-TCH", "password": "other99"}).status_code == 401
     mine = client.get("/api/portal/my-password", headers={"Authorization": "Bearer " + first.get_json()["token"]})
     assert mine.get_json()["password"] == "abc123"
+
+
+def test_student_sees_teacher_grades(client, db):
+    import server
+    conn = server.get_mysql_pool().get_connection()
+    cur = conn.cursor()
+    cur.execute("INSERT INTO schools (name, code, study_type, level, gender_type) VALUES ('g','GR-SCH','a','b','c')")
+    cur.execute("INSERT INTO students (school_id, full_name, student_code, grade, room) VALUES (%s,'s','GR-STU','x','1')", (cur.lastrowid,))
+    student_id = cur.lastrowid
+    cur.execute("INSERT INTO student_grades (student_id, academic_year_id, subject_name, month1) VALUES (%s, 1, 'math', 9)", (student_id,))
+    conn.commit()
+    conn.close()
+    assert client.post("/api/student/login", json={"code": "GR-STU", "password": "abc123"}).status_code == 200
+    school_id = client.post("/api/student/login", json={"code": "GR-STU", "password": "abc123"}).get_json()["student"]["school_id"]
+    assert client.get(f"/api/school/{school_id}/academic-years").status_code == 200
+    grades = client.get(f"/api/student/{student_id}/grades/1")  # بالكوكي فقط، كما تفعل الصفحة
+    assert grades.status_code == 200
+    assert grades.get_json()["grades"]["math"]["month1"] == 9
