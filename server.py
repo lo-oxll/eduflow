@@ -12,7 +12,7 @@ from cryptography.fernet import Fernet
 import json
 from functools import wraps
 from urllib.parse import urlparse
-from flask import Flask, request, jsonify, send_from_directory, g
+from flask import Flask, request, jsonify, send_from_directory, g, redirect
 from flask.json.provider import DefaultJSONProvider
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -170,6 +170,17 @@ def add_security_headers(response):
         except Exception:
             pass
     return response
+
+@app.before_request
+def _attendance_needs_login():
+    # على الموقع العام: شاشة الحضور لا تُفتح إلا بعد دخول مدرسة أو معلم
+    if NODE_ENV != 'production' or request.path.rstrip('/') not in ('/nfc', '/nfc/attendance'):
+        return None
+    payload, error = _auth_payload()
+    if error or payload.get('role') not in ('school', 'teacher', 'admin'):
+        return redirect('/attendance-login.html')
+    return None
+
 
 # Initialize database
 init_db()
