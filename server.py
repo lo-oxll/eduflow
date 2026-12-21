@@ -601,14 +601,14 @@ def _write_portal_password(entity, entity_id, plain):
         conn.close()
 
 
-def _read_new_password(data, field='new_password'):
+def _read_new_password(data, field='new_password', min_length=8):
     """Validate new password typed twice. Returns (password, error_response)."""
     new_password = str(data.get(field) or '')
     confirm = str(data.get('confirm_password') if data.get('confirm_password') is not None else '')
-    if len(new_password) < 8:
+    if len(new_password) < min_length:
         return None, (jsonify({
-            'error': 'Password must be at least 8 characters',
-            'error_ar': 'كلمة المرور يجب أن تكون 8 أحرف على الأقل'
+            'error': f'Password must be at least {min_length} characters',
+            'error_ar': f'كلمة المرور يجب أن تكون {min_length} أحرف على الأقل'
         }), 400)
     if new_password != confirm:
         return None, (jsonify({
@@ -840,6 +840,52 @@ def admin_change_password():
     return resp
 
 
+def _claim_first_password(entity, account):
+    """أول رمز سري يدخله المعلم/الطالب يصبح رمز حسابه. يُرجع رد خطأ أو None."""
+    if account.get('password_hash'):
+        return None
+    provided = str((request.get_json(silent=True) or {}).get('password') or '')
+    if not provided:
+        if not REQUIRE_PORTAL_PASSWORDS:
+            return None
+        return jsonify({
+            'error': 'أول دخول: اكتب رمزاً سرياً من اختيارك (6 خانات على الأقل)',
+            'error_ar': 'أول دخول: اكتب رمزاً سرياً من اختيارك (6 خانات على الأقل)'
+        }), 403
+    if len(provided) < 6 or len(provided.encode('utf-8')) > 72:
+        return jsonify({
+            'error': 'الرمز السري يجب أن يكون 6 خانات على الأقل',
+            'error_ar': 'الرمز السري يجب أن يكون 6 خانات على الأقل'
+        }), 400
+    table = _PORTAL_TABLES[entity]
+    pool = get_mysql_pool()
+    conn = pool.get_connection()
+    try:
+        cur = conn.cursor()
+        # الشرط يمنع طلبين متزامنين من تعيين رمزين مختلفين
+        cur.execute(
+            f"UPDATE {table} SET password_hash = %s, password_enc = %s "
+            f"WHERE id = %s AND (password_hash IS NULL OR password_hash = '')",
+            (_hash_password(provided), _VAULT.encrypt(provided.encode('utf-8')).decode('utf-8'), account['id'])
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    row = _fetch_one(f'SELECT password_hash FROM {table} WHERE id = %s', (account['id'],))
+    account['password_hash'] = row['password_hash']
+    return None
+
+
+@app.route('/api/portal/my-password', methods=['GET'])
+@roles_required('teacher', 'student')
+def portal_my_password():
+    table = _PORTAL_TABLES[g.current_user.get('role')]
+    row = _fetch_one(f'SELECT password_enc FROM {table} WHERE id = %s', (g.current_user.get('id'),))
+    resp = jsonify({'success': True, 'password': _vault_decrypt((row or {}).get('password_enc'))})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
 @app.route('/api/portal/change-password', methods=['POST'])
 @roles_required('school', 'teacher', 'student')
 def portal_change_password():
@@ -849,7 +895,7 @@ def portal_change_password():
     entity_id = g.current_user.get('id')
     table = _PORTAL_TABLES[role]
 
-    new_password, err = _read_new_password(data)
+    new_password, err = _read_new_password(data, min_length=8 if role == 'school' else 6)
     if err:
         return err
 
@@ -1088,6 +1134,11 @@ def student_login():
     if not student:
         _record_login_failure(lock_key)
         return _invalid_credentials()
+
+    if not student.get('school_suspended') and student.get('status') != 'transferred_out':
+        claim_error = _claim_first_password('student', student)
+        if claim_error:
+            return claim_error
 
     ok, error = _portal_password_valid(student)
     if not ok:
@@ -2383,6 +2434,11 @@ def teacher_login():
     if not teacher:
         _record_login_failure(lock_key)
         return _invalid_credentials()
+
+    if not teacher.get('school_suspended'):
+        claim_error = _claim_first_password('teacher', teacher)
+        if claim_error:
+            return claim_error
 
     ok, error = _portal_password_valid(teacher)
     if not ok:
