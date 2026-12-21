@@ -693,6 +693,60 @@ def create_tables():
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )''')
 
+        # سجل المراحل: أين كان الطالب (مدرسة/صف/شعبة) في كل سنة دراسية — يبقى بعد الترقية والنقل
+        cursor.execute('''CREATE TABLE IF NOT EXISTS student_placements (
+          id SERIAL PRIMARY KEY,
+          student_id INT NOT NULL,
+          academic_year_id INT NULL,
+          school_id INT NULL,
+          school_name VARCHAR(255),
+          grade VARCHAR(100),
+          room VARCHAR(100),
+          result VARCHAR(40),
+          note TEXT,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )''')
+        try:
+            cursor.execute('CREATE INDEX idx_sp_student ON student_placements(student_id)')
+        except Exception as e:
+            if 'already exists' not in str(e).lower():
+                print(f"[WARN] Could not create index: {e}")
+
+        # طلبات نقل الطلاب وإرسال سجلاتهم بين المدارس (أو إلى مدرسة خارج النظام)
+        cursor.execute('''CREATE TABLE IF NOT EXISTS student_transfers (
+          id SERIAL PRIMARY KEY,
+          kind VARCHAR(20) NOT NULL,
+          status VARCHAR(24) NOT NULL DEFAULT 'pending',
+          student_id INT NULL,
+          student_name VARCHAR(255),
+          student_code VARCHAR(100),
+          from_school_id INT NOT NULL,
+          from_school_name VARCHAR(255),
+          from_grade VARCHAR(100),
+          to_school_id INT NULL,
+          to_school_name VARCHAR(255),
+          new_grade VARCHAR(100),
+          new_room VARCHAR(100),
+          academic_year_id INT NULL,
+          snapshot TEXT NULL,
+          note TEXT,
+          reject_reason TEXT,
+          requested_by VARCHAR(255),
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          resolved_at TIMESTAMP NULL,
+          exported_at TIMESTAMP NULL,
+          purge_after TIMESTAMP NULL,
+          purged_at TIMESTAMP NULL
+        )''')
+        for ddl in ('CREATE INDEX idx_st_from ON student_transfers(from_school_id, status)',
+                    'CREATE INDEX idx_st_to ON student_transfers(to_school_id, status)',
+                    'CREATE INDEX idx_st_student ON student_transfers(student_id)'):
+            try:
+                cursor.execute(ddl)
+            except Exception as e:
+                if 'already exists' not in str(e).lower():
+                    print(f"[WARN] Could not create index: {e}")
+
         # ميزة بطاقات NFC والقارئات تُفعَّل لكل مدرسة على حدة (الافتراضي: معطّلة)
         try:
             cursor.execute("ALTER TABLE schools ADD COLUMN nfc_enabled INT DEFAULT 0")
@@ -773,6 +827,13 @@ def create_tables():
         except Exception as e:
             if 'duplicate column' not in str(e).lower() and 'already exists' not in str(e).lower():
                 print(f"[INFO] students.password_hash: {e}")
+        # حالة الطالب: active | completed (أتمّ المرحلة/خرج من مسؤولية المدرسة) | transferred_out (نُقل خارج النظام)
+        try:
+            cursor.execute("ALTER TABLE students ADD COLUMN status VARCHAR(20) DEFAULT 'active'")
+        except Exception as e:
+            if 'duplicate column' not in str(e).lower() and 'already exists' not in str(e).lower():
+                print(f"[INFO] students.status: {e}")
+
         try:
             cursor.execute("ALTER TABLE students ADD COLUMN password_enc TEXT NULL")
         except Exception as e:
