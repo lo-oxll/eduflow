@@ -525,14 +525,17 @@ async function openGradesModal(subjectId, subjectName, gradeLevel) {
                student.grade.includes(gradeLevel);
     });
     
+    // افتح النافذة فوراً ثم حمّل الدرجات
+    document.getElementById('gradesTableBody').innerHTML =
+        '<tr><td colspan="8" style="text-align: center; padding: 2rem;"><i class="fas fa-spinner fa-spin"></i> جارٍ تحميل القائمة...</td></tr>';
+    document.getElementById('gradesModal').style.display = 'flex';
+    
     // Load existing grades
     await loadSubjectGrades(subjectId, subjectName, gradeLevel);
     
-    // Render grades table
+    // المعلم قد يفتح مادة أخرى قبل اكتمال التحميل
+    if (document.getElementById('gradesSubjectName').textContent !== subjectName) return;
     renderGradesTable(subjectStudents, subjectName);
-    
-    // Show modal
-    document.getElementById('gradesModal').style.display = 'flex';
 }
 
 // Load subject grades
@@ -559,8 +562,8 @@ async function loadSubjectGrades(subjectId, subjectName, gradeLevel) {
                student.grade.includes(gradeLevel);
     });
     
-    // Fetch grades for each student from the database
-    for (const student of subjectStudents) {
+    // دفعات متوازية بدل طلب واحد كل مرة
+    const loadOne = async (student) => {
         try {
             const response = await fetch(`/api/student/${student.id}/grades/${currentAcademicYear.id}`, {
                 headers: getAuthHeaders()
@@ -582,6 +585,9 @@ async function loadSubjectGrades(subjectId, subjectName, gradeLevel) {
         } catch (error) {
             console.error(`Error loading grades for student ${student.id}:`, error);
         }
+    };
+    for (let i = 0; i < subjectStudents.length; i += 6) {
+        await Promise.all(subjectStudents.slice(i, i + 6).map(loadOne));
     }
 }
 
