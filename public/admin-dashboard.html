@@ -39,6 +39,20 @@
 
     <main class="admin-container">
         <section class="section-card">
+            <h2 class="section-title"><i class="fas fa-users"></i> زوار الموقع</h2>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; text-align: center;">
+                <div style="background: #e3f2fd; border-radius: 10px; padding: 1rem;">
+                    <div id="visitorsTotal" style="font-size: 2rem; font-weight: 700; color: #1976d2;">…</div>
+                    <div>إجمالي الزوار</div>
+                </div>
+                <div style="background: #e8f5e9; border-radius: 10px; padding: 1rem;">
+                    <div id="visitorsOnline" style="font-size: 2rem; font-weight: 700; color: #2e7d32;">…</div>
+                    <div>الزوار حالياً</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="section-card">
             <h2 class="section-title"><i class="fas fa-plus-circle"></i> إضافة مدرسة جديدة</h2>
             <p style="margin-bottom: 1rem; color: #666; font-style: italic;">
                 <i class="fas fa-info-circle"></i> 
@@ -202,5 +216,6 @@
 
     <script src="assets/js/admin.js?v=2"></script>
     <script src="assets/js/admin-applications.js"></script>
+    <script src="assets/js/admin-visitors.js"></script>
 </body>
 </html>
