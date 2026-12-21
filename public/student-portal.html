@@ -25,6 +25,9 @@
                     <option value="current">الحالية</option>
                 </select>
             </div>
+            <a id="achievementBtn" href="student-record.html?mode=achievement" target="_blank" rel="noopener" class="btn-primary-school btn-primary" style="display:none;text-decoration:none">
+                <i class="fas fa-award"></i> ملف إنجازي (PDF)
+            </a>
             <button onclick="logout()" class="btn-primary-school btn-primary">
                 <i class="fas fa-sign-out-alt"></i> تسجيل الخروج
             </button>
@@ -2345,6 +2348,27 @@
         }
     </script>
     <script src="assets/js/loading-feedback.js"></script>
+<script>
+(function () {
+    // زر «ملف إنجازي» يظهر لطالب آخر صف بعد نجاحه في كل مواد المدرسة
+    let tries = 0;
+    function check() {
+        try {
+            const token = localStorage.getItem('student_token');
+            const student = JSON.parse(localStorage.getItem('student') || 'null');
+            const btn = document.getElementById('achievementBtn');
+            if (!token || !student || !btn || btn.dataset.done) return;
+            btn.dataset.done = '1';
+            fetch('/api/student/' + encodeURIComponent(student.id) + '/achievement', { headers: { 'Authorization': 'Bearer ' + token } })
+                .then(r => r.ok ? r.json() : null)
+                .then(d => { if (d && d.eligible) btn.style.display = ''; else delete btn.dataset.done; })
+                .catch(() => { delete btn.dataset.done; });
+        } catch (e) { /* يبقى مخفياً */ }
+        if (++tries < 40) setTimeout(check, 3000);
+    }
+    check();
+})();
+</script>
 <script src="assets/js/change-password.js" data-role="student"></script>
 </body>
 </html>

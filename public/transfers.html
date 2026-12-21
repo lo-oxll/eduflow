@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>نقل الطلاب وسجلاتهم الأكاديمية</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#f1f5f9;--card:#fff;--ink:#0f172a;--mute:#64748b;--line:#e2e8f0;--pri:#1d4ed8;--ok:#047857;--bad:#b91c1c;--warn:#b45309}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:'Cairo',system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+    header{background:linear-gradient(135deg,#0f2a6b,#1d4ed8);color:#fff;padding:1rem 1.2rem;display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap}
+    header h1{margin:0;font-size:1.15rem}
+    header a{color:#fff;text-decoration:none;background:rgba(255,255,255,.16);padding:.45rem .9rem;border-radius:10px;font-size:.9rem}
+    main{max-width:980px;margin:0 auto;padding:1rem}
+    .tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem}
+    .tabs button{flex:1 1 auto;border:1px solid var(--line);background:#fff;padding:.7rem .9rem;border-radius:12px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+    .tabs button[aria-selected="true"]{background:var(--pri);color:#fff;border-color:var(--pri)}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1rem;margin-bottom:1rem}
+    .card h2{margin:.1rem 0 .8rem;font-size:1.05rem}
+    label{display:block;font-weight:700;font-size:.88rem;margin:.7rem 0 .3rem}
+    input,select,textarea{width:100%;padding:.65rem .75rem;border:1px solid #cbd5e1;border-radius:10px;font:inherit;background:#fff;min-height:44px}
+    .kinds{display:grid;gap:.5rem}
+    .kinds label{display:flex;gap:.6rem;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:.7rem;margin:0;font-weight:400;cursor:pointer}
+    .kinds input{width:auto;min-height:auto;margin-top:.3rem}
+    .kinds b{display:block}.kinds small{color:var(--mute)}
+    button.act{border:0;background:var(--pri);color:#fff;padding:.65rem 1rem;border-radius:10px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+    button.act.sec{background:#e2e8f0;color:var(--ink)} button.act.bad{background:var(--bad)} button.act.ok{background:var(--ok)}
+    .item{border:1px solid var(--line);border-radius:14px;padding:.85rem;margin-bottom:.7rem;background:#fff}
+    .item .top{display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center}
+    .item .name{font-weight:800}
+    .meta{color:var(--mute);font-size:.86rem;margin:.3rem 0}
+    .badge{display:inline-block;padding:.15rem .6rem;border-radius:99px;font-size:.78rem;font-weight:700;background:#e2e8f0}
+    .badge.pending{background:#fef3c7;color:var(--warn)}.badge.accepted{background:#d1fae5;color:var(--ok)}
+    .badge.rejected,.badge.purged{background:#fee2e2;color:var(--bad)}
+    .actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
+    .panel{background:#f8fafc;border:1px dashed #cbd5e1;border-radius:12px;padding:.8rem;margin-top:.6rem}
+    .row2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+    .note{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:12px;padding:.7rem .9rem;font-size:.9rem;margin-bottom:.8rem}
+    .warn{background:#fffbeb;border-color:#fde68a;color:#78350f}
+    #toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:.7rem 1.1rem;border-radius:12px;display:none;z-index:9;max-width:92vw}
+    .empty{color:var(--mute);text-align:center;padding:1.2rem}
+    @media (max-width:560px){.row2{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<header>
+  <h1>نقل الطلاب وسجلاتهم الأكاديمية</h1>
+  <a href="school-dashboard.html">رجوع للوحة المدرسة</a>
+</header>
+<main>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="new" aria-selected="true">طلب جديد</button>
+    <button role="tab" data-tab="out" aria-selected="false">الصادر</button>
+    <button role="tab" data-tab="in" aria-selected="false">الوارد <span id="inCount"></span></button>
+    <button role="tab" data-tab="final" aria-selected="false">طلاب آخر صف</button>
+  </div>
+
+  <section id="tab-new" class="card">
+    <h2>إرسال سجل طالب / نقله</h2>
+    <div class="note">الترقية داخل المدرسة تحفظ السجل الأكاديمي تلقائياً. أما النقل بين المدارس فيتم هنا: المدرسة المستقبِلة تراجع السجل ثم تقبل وتحدد الصف والشعبة.</div>
+    <label for="student">الطالب</label>
+    <select id="student"></select>
+    <label>نوع الطلب</label>
+    <div class="kinds">
+      <label><input type="radio" name="kind" value="transfer" checked><span><b>نقل بنفس السنة</b><small>ينتقل الطالب بكل سجله (درجات وحضور) إلى مدرسة من المرحلة نفسها، وتبقى لمدرستك نسخة مرجعية.</small></span></label>
+      <label><input type="radio" name="kind" value="promotion"><span><b>انتقال للمرحلة التالية</b><small>للناجحين من السادس الابتدائي (إلى متوسطة) أو الثالث المتوسط (إلى إعدادية): تصل المدرسة التالية سجله الأكاديمي للمراجعة.</small></span></label>
+      <label><input type="radio" name="kind" value="external"><span><b>إلى مدرسة خارج النظام</b><small>يخرج الطالب من قوائمك، وتنزّل سجله PDF، وتُحذف بياناته بعد سنة من تنزيل السجل.</small></span></label>
+    </div>
+    <div id="targetBox">
+      <label for="target">المدرسة المستقبِلة</label>
+      <select id="target"></select>
+    </div>
+    <div id="externalBox" hidden>
+      <label for="extName">اسم المدرسة خارج النظام</label>
+      <input id="extName" maxlength="200" placeholder="مثال: مدرسة الأمل الأهلية">
+    </div>
+    <label for="note">ملاحظة (اختياري)</label>
+    <textarea id="note" rows="2" maxlength="500"></textarea>
+    <div class="actions"><button class="act" id="send">إرسال</button></div>
+  </section>
+
+  <section id="tab-out" hidden><div id="outList"></div></section>
+  <section id="tab-in" hidden><div id="inList"></div></section>
+  <section id="tab-final" hidden>
+    <div class="note warn">السادس الابتدائي والثالث المتوسط ينتهيان بامتحان وزاري، والسادس العلمي/الأدبي نهاية المدارس: نتيجتها النهائية وزارية وخارج مسؤولية المدرسة. أنهِ مرحلة الطالب بعد صدور النتيجة، وأعطِه ملف الإنجاز قبل الامتحان للتحفيز.</div>
+    <div id="finalList"></div>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="assets/js/transfers.js"></script>
+</body>
+</html>
