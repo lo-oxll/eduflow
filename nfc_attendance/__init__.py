@@ -140,6 +140,13 @@ reader_b TEXT, seconds INTEGER)",
         ("external_ref", "ALTER TABLE nfc_students ADD COLUMN external_ref TEXT"),
         ("external_ref", "ALTER TABLE nfc_teachers ADD COLUMN external_ref TEXT"),
         ("must_change", "ALTER TABLE nfc_users ADD COLUMN must_change INTEGER DEFAULT 0"),
+        ("school_id", "ALTER TABLE nfc_students ADD COLUMN school_id INTEGER"),
+        ("school_id", "ALTER TABLE nfc_teachers ADD COLUMN school_id INTEGER"),
+        ("school_id", "ALTER TABLE nfc_subjects ADD COLUMN school_id INTEGER"),
+        ("school_id", "ALTER TABLE nfc_readers ADD COLUMN school_id INTEGER"),
+        ("school_id", "ALTER TABLE nfc_sessions ADD COLUMN school_id INTEGER"),
+        ("school_id", "ALTER TABLE nfc_scans ADD COLUMN school_id INTEGER"),
+        ("school_id", "ALTER TABLE nfc_alerts ADD COLUMN school_id INTEGER"),
     ):
         try:
             q(ddl)
@@ -152,12 +159,18 @@ reader_b TEXT, seconds INTEGER)",
         "CREATE INDEX IF NOT EXISTS nfc_sessions_teacher_date ON nfc_sessions (teacher_id, att_date)",
         "CREATE INDEX IF NOT EXISTS nfc_sessions_open ON nfc_sessions (checkout_time)",
         "CREATE INDEX IF NOT EXISTS nfc_schedule_day ON nfc_schedule (day, start_time, end_time)",
+        "CREATE INDEX IF NOT EXISTS nfc_students_school ON nfc_students (school_id, class_name)",
+        "CREATE INDEX IF NOT EXISTS nfc_teachers_school ON nfc_teachers (school_id)",
+        "CREATE INDEX IF NOT EXISTS nfc_subjects_school ON nfc_subjects (school_id, class_name)",
+        "CREATE INDEX IF NOT EXISTS nfc_sessions_school_date ON nfc_sessions (school_id, att_date)",
+        "CREATE INDEX IF NOT EXISTS nfc_scans_school ON nfc_scans (school_id, ts)",
     ):
         try:
             q(idx)
         except Exception:
             pass
     _migrate_timestamps()
+    _backfill_school_ids()
     _seed_admin()
 
 
@@ -176,6 +189,31 @@ def _migrate_timestamps():
             q(sql)
         except Exception:
             pass
+
+
+def _backfill_school_ids():
+    """يملأ school_id للسجلات القديمة المستوردة من EduFlow (يُستنتج من external_ref). آمن للتكرار.
+    المواد القديمة المشتركة بين مدارس والقرّاء اليدويون تبقى بلا مدرسة (يعيّنها المدير)."""
+    try:
+        for r in q("SELECT id, external_ref FROM nfc_students WHERE school_id IS NULL AND external_ref LIKE 'eduflow:%'"):
+            p = str(r["external_ref"]).split(":")
+            if len(p) == 3 and p[1].isdigit():
+                q("UPDATE nfc_students SET school_id=:s WHERE id=:i", s=int(p[1]), i=r["id"])
+        for r in q("SELECT id, external_ref FROM nfc_teachers WHERE school_id IS NULL AND external_ref LIKE 'eduflow:t:%'"):
+            p = str(r["external_ref"]).split(":")
+            if len(p) == 4 and p[2].isdigit():
+                q("UPDATE nfc_teachers SET school_id=:s WHERE id=:i", s=int(p[2]), i=r["id"])
+        q("UPDATE nfc_sessions SET school_id=(SELECT t.school_id FROM nfc_teachers t WHERE t.id=nfc_sessions.teacher_id) "
+          "WHERE school_id IS NULL")
+        rows = q("SELECT ts.subject_id AS sid, MIN(t.school_id) AS lo, MAX(t.school_id) AS hi "
+                 "FROM nfc_teacher_subjects ts JOIN nfc_teachers t ON t.id=ts.teacher_id "
+                 "JOIN nfc_subjects s ON s.id=ts.subject_id "
+                 "WHERE s.school_id IS NULL AND t.school_id IS NOT NULL GROUP BY ts.subject_id")
+        for r in rows:
+            if r["lo"] == r["hi"]:
+                q("UPDATE nfc_subjects SET school_id=:s WHERE id=:i", s=r["lo"], i=r["sid"])
+    except Exception:  # noqa: BLE001
+        log.exception("backfill school_id")
 
 
 def _seed_admin():
@@ -246,6 +284,7 @@ def _ctx():
     return {"nfc_sim": os.getenv("NFC_SIMULATE") == "1" and (not _auth_enabled or admin),
             "nfc_auth": _auth_enabled, "nfc_sso": not _auth_enabled, "nfc_user": user, "nfc_admin": admin,
             "nfc_teacher": teacher,
+            "nfc_picker": bool(sso and sso.get("role") == "admin"),
             "nfc_must_change": bool(row and row.get("must_change")),
             "csp_nonce": getattr(g, "csp_nonce", "")}
 
@@ -299,6 +338,8 @@ def _headers(resp):
     return resp
 
 
+# 404 صراحةً: معالج 404 العام في server.py يردّ بصفحة index.html (200) فيُخفي أخطاء واجهات /nfc/api
+@bp.errorhandler(404)
 @bp.errorhandler(HTTPException)
 def _http_error(e):
     if request.path.startswith("/nfc/api/"):
@@ -420,8 +461,131 @@ def _login_ok(key):
         _fail.pop(key, None)
 
 
+# ------------------------------------------------ المدارس: عزل البيانات وتفعيل الميزة
+_FLAGS_TTL = 5.0
+_flags = {"at": 0.0, "rows": {}}
+_flags_lock = threading.Lock()
+
+
+def _ef_rows(sql, **p):
+    """قراءة من قاعدة EduFlow: المحرك نفسه مع PostgreSQL، وملف school.db (للقراءة فقط) مع SQLite."""
+    if _engine is not None and _engine.dialect.name != "sqlite":
+        return q(sql, **p)
+    path = _eduflow_db_path()
+    if not os.path.exists(path):
+        raise FileNotFoundError("قاعدة EduFlow غير موجودة في هذا المسار")
+    conn = sqlite3.connect(path)
+    try:
+        conn.execute("PRAGMA query_only = ON")
+        conn.row_factory = sqlite3.Row
+        return [dict(r) for r in conn.execute(sql, p).fetchall()]
+    finally:
+        conn.close()
+
+
+def _schools_info(force=False):
+    """{school_id: {id, name, enabled}} — enabled = ميزة NFC مفعّلة والمدرسة غير موقوفة."""
+    now = time.time()
+    with _flags_lock:
+        if not force and now - _flags["at"] < _FLAGS_TTL:
+            return _flags["rows"]
+    try:
+        rows = _ef_rows("SELECT id, name, nfc_enabled, is_suspended FROM schools")
+    except Exception:  # noqa: BLE001
+        log.exception("تعذّر قراءة إعدادات المدارس")
+        return {}
+    info = {int(r["id"]): {"id": int(r["id"]), "name": r["name"],
+                           "enabled": bool(r["nfc_enabled"]) and not r["is_suspended"]} for r in rows}
+    with _flags_lock:
+        _flags.update(at=now, rows=info)
+    return info
+
+
+def school_nfc_enabled(school_id):
+    """هل ميزة بطاقات NFC مفعّلة لهذه المدرسة؟ (تُقرأ من حقل schools.nfc_enabled)."""
+    if _auth_enabled:      # الوضع المستقل بلا EduFlow: مدرسة واحدة ضمنياً، الميزة مفعّلة
+        return True
+    try:
+        sid = int(school_id)
+    except (TypeError, ValueError):
+        return False
+    return bool(_schools_info().get(sid, {}).get("enabled"))
+
+
+def _is_global():
+    """مدير النظام (أو وضع الحسابات المستقل): يرى كل المدارس."""
+    u = _sso_user()
+    return u is None or u.get("role") == "admin"
+
+
+def _own_school():
+    u = _sso_user() or {}
+    raw = u.get("id") if u.get("role") == "school" else u.get("school_id")
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _sid(required=False):
+    """مدرسة الطلب: لحساب المدرسة/المعلم مدرستهما دائماً، ولمدير النظام المدرسة المختارة
+    (ترويسة X-School-Id أو school_id) أو None لكل المدارس."""
+    if _auth_enabled:
+        return None
+    if not _is_global():
+        sid = _own_school()
+        if sid is None:
+            abort(403, "حسابك غير مرتبط بمدرسة")
+        return sid
+    raw = request.headers.get("X-School-Id") or request.args.get("school_id")
+    if not raw and request.method not in ("GET", "HEAD", "OPTIONS") and request.is_json:
+        raw = _json().get("school_id")
+    try:
+        sid = int(raw) if raw not in (None, "") else None
+    except (TypeError, ValueError):
+        sid = None
+    if required and sid is None:
+        abort(400, "اختر المدرسة أولاً من أعلى الصفحة")
+    return sid
+
+
+def _and(col, sid, p, key="sch"):
+    """شرط SQL لتقييد الاستعلام بمدرسة (فارغ لمدير النظام بلا تحديد)."""
+    if sid is None:
+        return ""
+    p[key] = sid
+    return " AND %s=:%s" % (col, key)
+
+
+_OWNED = {"nfc_students": "id", "nfc_teachers": "id", "nfc_subjects": "id", "nfc_readers": "reader_key"}
+
+
+def _owned(table, rid, sid):
+    """يعيد السجل إن كان ضمن مدرسة الطلب، وإلا 404 (لا يُكشف وجود سجلات مدارس أخرى)."""
+    r = q("SELECT * FROM %s WHERE %s=:i" % (table, _OWNED[table]), i=rid)
+    if not r or (sid is not None and r[0].get("school_id") != sid):
+        abort(404, "السجل غير موجود")
+    return r[0]
+
+
+def _card_school(uid):
+    """(موجودة؟، مدرسة مالك البطاقة) لأي بطاقة مربوطة بطالب أو معلم."""
+    r = q("SELECT s.school_id FROM nfc_cards c JOIN nfc_students s ON s.id=c.student_id WHERE c.uid=:u", u=uid)
+    if not r:
+        r = q("SELECT t.school_id FROM nfc_teacher_cards c JOIN nfc_teachers t ON t.id=c.teacher_id WHERE c.uid=:u", u=uid)
+    return (True, r[0]["school_id"]) if r else (False, None)
+
+
+def _check_card_free(uid, school_id):
+    found, owner = _card_school(uid)
+    if found and owner is not None and school_id is not None and owner != school_id:
+        abort(409, "هذه البطاقة مرتبطة بشخص من مدرسة أخرى")
+
+
 def _link(student_id, uid):
     uid = uid.strip().upper()
+    st = q("SELECT school_id FROM nfc_students WHERE id=:i", i=student_id)
+    _check_card_free(uid, st[0]["school_id"] if st else None)
     q("DELETE FROM nfc_teacher_cards WHERE uid=:u", u=uid)
     q("DELETE FROM nfc_cards WHERE uid=:u OR student_id=:s", u=uid, s=student_id)
     q("INSERT INTO nfc_cards (uid, student_id, created_at) VALUES (:u,:s,:t)", u=uid, s=student_id, t=_now())
@@ -435,6 +599,8 @@ def _lookup(uid):
 
 def _link_teacher(teacher_id, uid):
     uid = uid.strip().upper()
+    te = q("SELECT school_id FROM nfc_teachers WHERE id=:i", i=teacher_id)
+    _check_card_free(uid, te[0]["school_id"] if te else None)
     q("DELETE FROM nfc_cards WHERE uid=:u", u=uid)
     q("DELETE FROM nfc_teacher_cards WHERE uid=:u OR teacher_id=:t", u=uid, t=teacher_id)
     q("INSERT INTO nfc_teacher_cards (uid, teacher_id, created_at) VALUES (:u,:t,:n)", u=uid, t=teacher_id, n=_now())
@@ -447,16 +613,21 @@ def _lookup_teacher(uid):
 
 
 def _teacher_subjects(teacher_id):
+    # مواد مدرسة المعلم فقط (لا تظهر مواد مدرسة أخرى حتى لو رُبطت قديماً)
     return q("SELECT s.id, s.name, s.class_name FROM nfc_teacher_subjects ts "
-             "JOIN nfc_subjects s ON s.id=ts.subject_id WHERE ts.teacher_id=:t ORDER BY s.class_name, s.name",
-             t=teacher_id)
+             "JOIN nfc_subjects s ON s.id=ts.subject_id JOIN nfc_teachers t ON t.id=ts.teacher_id "
+             "WHERE ts.teacher_id=:t AND (s.school_id=t.school_id OR (s.school_id IS NULL AND t.school_id IS NULL)) "
+             "ORDER BY s.class_name, s.name", t=teacher_id)
 
 
 def _set_teacher_subjects(teacher_id, ids):
+    te = q("SELECT school_id FROM nfc_teachers WHERE id=:t", t=teacher_id)
+    school = te[0]["school_id"] if te else None
     q("DELETE FROM nfc_teacher_subjects WHERE teacher_id=:t", t=teacher_id)
     for sid in ids or []:
         sid = _int(sid)
-        if q("SELECT id FROM nfc_subjects WHERE id=:i", i=sid):
+        sub = q("SELECT school_id FROM nfc_subjects WHERE id=:i", i=sid)
+        if sub and sub[0]["school_id"] == school:
             q("INSERT INTO nfc_teacher_subjects (teacher_id, subject_id) VALUES (:t,:s)", t=teacher_id, s=sid)
 
 
@@ -509,9 +680,16 @@ def _room(reader_key):
 
 
 # ------------------------------------------------------------------ pages
+def _kiosk_hint():
+    want, see_all = _kiosk_scope()
+    if want is None and not see_all:
+        return "حدّد المدرسة: سجّل الدخول من لوحة المدرسة أو افتح هذه الصفحة بالرابط ‎/nfc/attendance?school=رقم_المدرسة"
+    return ""
+
+
 @bp.get("/")
 def index():
-    return render_template("nfc/attendance.html")
+    return render_template("nfc/attendance.html", kiosk_hint=_kiosk_hint())
 
 
 @bp.route("/login", methods=["GET", "POST"])
@@ -615,7 +793,7 @@ def cards_page():
 
 @bp.get("/attendance")
 def attendance_page():
-    return render_template("nfc/attendance.html")
+    return render_template("nfc/attendance.html", kiosk_hint=_kiosk_hint())
 
 
 @bp.get("/phone")
@@ -652,17 +830,21 @@ def _sso_teacher(teacher_id=None):
     u = _sso_user()
     if not u:
         return None, "سجّل الدخول بحساب معلم"
-    if u.get("role") == "admin":
+    role = u.get("role")
+    if role in ("admin", "school"):
         if not teacher_id:
             return None, None
-        row = q("SELECT id,name FROM nfc_teachers WHERE id=:i", i=_int(teacher_id))
-        return (row[0], None) if row else (None, "المعلم غير موجود")
-    if u.get("role") != "teacher":
+        row = q("SELECT id,name,school_id FROM nfc_teachers WHERE id=:i", i=_int(teacher_id))
+        if not row or (role == "school" and row[0]["school_id"] != _own_school()):
+            return None, "المعلم غير موجود"
+        return row[0], None
+    if role != "teacher":
         return None, "ليس لديك صلاحية"
     ref = "eduflow:t:%s:%s" % (u.get("school_id"), u.get("id"))
-    row = q("SELECT id,name FROM nfc_teachers WHERE external_ref=:r", r=ref)
+    row = q("SELECT id,name,school_id FROM nfc_teachers WHERE external_ref=:r", r=ref)
     if not row:
-        row = q("SELECT id,name FROM nfc_teachers WHERE name=:n", n=(u.get("name") or "").strip())
+        row = q("SELECT id,name,school_id FROM nfc_teachers WHERE name=:n AND school_id=:s",
+                n=(u.get("name") or "").strip(), s=_own_school())
     return (row[0], None) if row else (
         None, "لم يُنشأ ملفك في نظام الحضور بعد — اطلب من المدير تشغيل الاستيراد من EduFlow")
 
@@ -681,7 +863,8 @@ def _students_in_homerooms(tid):
     return q(f"SELECT s.id, s.name, s.class_name, s.address, s.info, c.uid "
              f"FROM nfc_students s LEFT JOIN nfc_cards c ON c.student_id = s.id "
              f"WHERE COALESCE(s.active,1)=1 AND s.class_name IN ({ph}) "
-             f"ORDER BY s.class_name, s.name", **names)
+             f"AND s.school_id=(SELECT school_id FROM nfc_teachers WHERE id=:_tid) "
+             f"ORDER BY s.class_name, s.name", _tid=tid, **names)
 
 
 def _api_my_teacher():
@@ -697,12 +880,14 @@ def my_class_page():
     if not u:
         return redirect(url_for("nfc.login")) if _auth_enabled else redirect("/")
     teacher, err = _sso_teacher(request.args.get("teacher_id"))
-    is_admin = u.get("role") == "admin"
+    is_admin = u.get("role") in ("admin", "school")
+    p = {}
+    all_teachers = q("SELECT id,name FROM nfc_teachers WHERE 1=1" + _and("school_id", _sid(), p)
+                     + " ORDER BY name", **p) if is_admin else []
     return render_template(
         "nfc/my_class.html", teacher=teacher, error=err,
         classes=_homeroom_classes(teacher["id"]) if teacher else [],
-        is_admin=is_admin,
-        all_teachers=q("SELECT id,name FROM nfc_teachers ORDER BY name") if is_admin else [])
+        is_admin=is_admin, all_teachers=all_teachers)
 
 
 @bp.get("/api/my/classes")
@@ -732,6 +917,8 @@ def my_add_student():
         return jsonify(error=err), 404 if "لم يُنشأ" in err or "غير موجود" in err else 403
     if not teacher:
         return jsonify(error="اختر معلماً أولاً"), 400
+    if teacher.get("school_id") is None:
+        return jsonify(error="المعلم غير مرتبط بمدرسة"), 400
     d = _json()
     name = (d.get("name") or "").strip()
     cls = (d.get("class_name") or "").strip()
@@ -739,10 +926,10 @@ def my_add_student():
         return jsonify(error="اسم الطالب مطلوب"), 400
     if cls not in _homeroom_classes(teacher["id"]):
         return jsonify(error="يمكنك إضافة طلاب صفوفك المسؤول عنها فقط"), 403
-    sid = q("INSERT INTO nfc_students (name,class_name,info,address,created_at) "
-            "VALUES (:n,:c,:i,:a,:t) RETURNING id",
+    sid = q("INSERT INTO nfc_students (name,class_name,info,address,created_at,school_id) "
+            "VALUES (:n,:c,:i,:a,:t,:s) RETURNING id",
             n=name, c=cls, i=(d.get("info") or "").strip(),
-            a=(d.get("address") or "").strip(), t=_now())[0]["id"]
+            a=(d.get("address") or "").strip(), t=_now(), s=teacher["school_id"])[0]["id"]
     uid = (d.get("uid") or "").strip()
     if uid:
         _link(sid, uid)
@@ -761,8 +948,9 @@ def my_link_card():
     if not uid:
         return jsonify(error="امسح بطاقة أولاً"), 400
     sid = _int(d.get("student_id"))
-    row = q("SELECT class_name FROM nfc_students WHERE id=:s AND COALESCE(active,1)=1", s=sid)
-    if not row or row[0]["class_name"] not in _homeroom_classes(teacher["id"]):
+    row = q("SELECT class_name, school_id FROM nfc_students WHERE id=:s AND COALESCE(active,1)=1", s=sid)
+    if (not row or row[0]["school_id"] != teacher.get("school_id")
+            or row[0]["class_name"] not in _homeroom_classes(teacher["id"])):
         return jsonify(error="هذا الطالب ليس ضمن صفوفك المسؤول عنها"), 403
     _link(sid, uid)
     return jsonify(ok=True)
@@ -794,12 +982,40 @@ def status():
     return jsonify(s)
 
 
+def _kiosk_scope():
+    """(school_id, يرى_الكل) لشاشة المسح العامة: حساب مدرسة/معلم → مدرسته؛ مدير النظام → المدرسة
+    المطلوبة أو الكل؛ شاشة مجهولة → المدرسة في ?school= وإلا لا شيء (لا تسرّب بيانات مدارس)."""
+    if _auth_enabled:
+        return None, True
+    role, sid = None, None
+    tok = request.cookies.get("eduflow_token")
+    if tok:
+        try:
+            import jwt
+            d = jwt.decode(tok, current_app.config["JWT_SECRET"], algorithms=["HS256"])
+            role = d.get("role")
+            sid = d.get("id") if role == "school" else (d.get("school_id") if role == "teacher" else None)
+        except Exception:  # noqa: BLE001
+            role = None
+    raw = request.args.get("school") or ""
+    asked = int(raw) if raw.isdigit() else None
+    if role in ("school", "teacher"):
+        try:
+            return int(sid), False
+        except (TypeError, ValueError):
+            return None, False
+    if role == "admin":
+        return asked, asked is None
+    return asked, False
+
+
 @bp.get("/api/events")
 def events():
     if not _kiosk_allowed():
         return jsonify(error="هذا الجهاز غير مسموح له بعرض شاشة المسح"), 403
     last = request.headers.get("Last-Event-ID", "")
     start = int(last) if last.isdigit() else reader.seq()
+    want, see_all = _kiosk_scope()
 
     def gen():
         n, idle = start, 0
@@ -809,6 +1025,8 @@ def events():
                 n = e["seq"]
                 if time.time() - e["ts"] > 30:  # لا تُعرض نتائج قديمة بعد إعادة الاتصال
                     continue
+                if not see_all and (want is None or e.get("school_id") != want):
+                    continue   # حدث مدرسة أخرى (أو شاشة بلا مدرسة): لا يُعرض
                 yield "id: %d\ndata: %s\n\n" % (e["seq"], json.dumps(
                     {"uid": e["uid"], "reader": e.get("reader", ""), "result": e.get("result"),
                      "held": bool(e.get("held"))}))
@@ -842,7 +1060,9 @@ def enroll_hold():
 
 @bp.get("/api/alerts")
 def alerts():
-    return jsonify(q("SELECT * FROM nfc_alerts ORDER BY id DESC LIMIT 50"))
+    p = {}
+    return jsonify(q("SELECT * FROM nfc_alerts WHERE 1=1" + _and("school_id", _sid(), p)
+                     + " ORDER BY id DESC LIMIT 50", **p))
 
 
 # ------------------------------------------------------------ users/account
@@ -900,26 +1120,44 @@ def delete_user(uid):
     return jsonify(ok=True)
 
 
+@bp.get("/api/schools")
+def schools_list():
+    """قائمة المدارس لمنتقي المدرسة (مدير النظام فقط)."""
+    if not _is_global():
+        abort(403, "صلاحية مدير النظام مطلوبة")
+    return jsonify(sorted(_schools_info(force=True).values(), key=lambda x: x["name"] or ""))
+
+
 @bp.get("/api/lookup/<uid>")
 def lookup(uid):
-    return jsonify(student=_lookup(uid), teacher=_lookup_teacher(uid))
+    sid = _sid()
+    st, te = _lookup(uid), _lookup_teacher(uid)
+    if sid is not None:   # لا تُكشف بيانات أشخاص من مدارس أخرى
+        st = st if st and st.get("school_id") == sid else None
+        te = te if te and te.get("school_id") == sid else None
+    return jsonify(student=st, teacher=te)
 
 
 @bp.get("/api/students")
 def students():
-    return jsonify(q("SELECT s.id,s.name,s.class_name,s.info,s.address,c.uid FROM nfc_students s "
-                     "LEFT JOIN nfc_cards c ON c.student_id=s.id WHERE COALESCE(s.active,1)=1 ORDER BY s.class_name, s.name"))
+    p = {}
+    sql = ("SELECT s.id,s.name,s.class_name,s.info,s.address,s.school_id,c.uid FROM nfc_students s "
+           "LEFT JOIN nfc_cards c ON c.student_id=s.id WHERE COALESCE(s.active,1)=1"
+           + _and("s.school_id", _sid(), p) + " ORDER BY s.class_name, s.name")
+    return jsonify(q(sql, **p))
 
 
 @bp.post("/api/students")
 def add_student():
     d = _json()
+    school = _sid(required=True)
     name = (d.get("name") or "").strip()
     if not name:
         return jsonify(error="الاسم مطلوب"), 400
-    sid = q("INSERT INTO nfc_students (name,class_name,info,address,created_at) VALUES (:n,:c,:i,:a,:t) RETURNING id",
+    sid = q("INSERT INTO nfc_students (name,class_name,info,address,created_at,school_id) "
+            "VALUES (:n,:c,:i,:a,:t,:s) RETURNING id",
             n=name, c=(d.get("class_name") or "").strip(), i=(d.get("info") or "").strip(),
-            a=(d.get("address") or "").strip(), t=_now())[0]["id"]
+            a=(d.get("address") or "").strip(), t=_now(), s=school)[0]["id"]
     if (d.get("uid") or "").strip():
         _link(sid, d["uid"])
     return jsonify(id=sid)
@@ -974,80 +1212,64 @@ def _eduflow_db_path():
 
 _EF_STUDENTS_SQL = (
     "SELECT s.id, s.school_id, s.full_name, s.student_code, s.grade, s.room, "
-    "sc.name AS school_name FROM students s "
-    "LEFT JOIN schools sc ON sc.id = s.school_id "
-    "WHERE COALESCE(sc.is_suspended, 0) = 0 "
-    "ORDER BY s.school_id, s.full_name")
+    "sc.name AS school_name FROM students s JOIN schools sc ON sc.id = s.school_id "
+    "WHERE COALESCE(sc.is_suspended, 0) = 0 {flt} ORDER BY s.school_id, s.full_name")
 _EF_TEACHERS_SQL = (
     "SELECT t.id, t.school_id, t.full_name, t.teacher_code, t.specialization, "
-    "t.grade_level, sc.name AS school_name FROM teachers t "
-    "LEFT JOIN schools sc ON sc.id = t.school_id "
-    "WHERE COALESCE(sc.is_suspended, 0) = 0 "
-    "ORDER BY t.school_id, t.full_name")
+    "t.grade_level, sc.name AS school_name FROM teachers t JOIN schools sc ON sc.id = t.school_id "
+    "WHERE COALESCE(sc.is_suspended, 0) = 0 {flt} ORDER BY t.school_id, t.full_name")
 _EF_SUBJECTS_SQL = (
     "SELECT sb.id, sb.school_id, sb.name, sb.grade_level FROM subjects sb "
-    "LEFT JOIN schools sc ON sc.id = sb.school_id "
-    "WHERE COALESCE(sc.is_suspended, 0) = 0 "
-    "ORDER BY sb.school_id, sb.grade_level, sb.name")
+    "JOIN schools sc ON sc.id = sb.school_id "
+    "WHERE COALESCE(sc.is_suspended, 0) = 0 {flt} ORDER BY sb.school_id, sb.grade_level, sb.name")
 _EF_ASSIGNMENTS_SQL = (
     "SELECT t.id AS teacher_id, t.school_id, a.class_name, sb.name AS subject_name, "
     "sb.grade_level FROM teacher_class_assignments a "
     "JOIN teachers t ON t.id = a.teacher_id "
     "JOIN subjects sb ON sb.id = a.subject_id "
-    "LEFT JOIN schools sc ON sc.id = t.school_id "
-    "WHERE COALESCE(sc.is_suspended, 0) = 0")
-
-
+    "JOIN schools sc ON sc.id = t.school_id "
+    "WHERE COALESCE(sc.is_suspended, 0) = 0 {flt}")
 _EF_TEACHER_SUBJECTS_SQL = (
     "SELECT t.id AS teacher_id, t.school_id, sb.name AS subject_name, sb.grade_level, '' AS class_name "
     "FROM teacher_subjects ts JOIN teachers t ON t.id = ts.teacher_id "
     "JOIN subjects sb ON sb.id = ts.subject_id "
-    "LEFT JOIN schools sc ON sc.id = t.school_id "
-    "WHERE COALESCE(sc.is_suspended, 0) = 0")
+    "JOIN schools sc ON sc.id = t.school_id "
+    "WHERE COALESCE(sc.is_suspended, 0) = 0 {flt}")
+
+
+def _ef_sql(base, alias, sid):
+    """مدرسة محددة، أو (بلا تحديد) كل المدارس المفعّلة لها ميزة NFC فقط."""
+    flt = ("AND %s.school_id = :sid" % alias) if sid is not None else "AND COALESCE(sc.nfc_enabled, 0) = 1"
+    return base.replace("{flt}", flt)
 
 
 def _sync_error(message):
     return {"error": message,
-            "students_added": 0, "students_skipped": 0, "students_total": 0,
+            "students_added": 0, "students_updated": 0, "students_skipped": 0, "students_total": 0,
             "teachers_added": 0, "teachers_skipped": 0, "teachers_total": 0,
             "subjects_added": 0, "homerooms_added": 0, "links_added": 0}
 
 
-def _sync_eduflow_people():
-    """Import students, teachers, subjects, teaching links and homeroom defaults
-    from EduFlow (read-only). Safe to run repeatedly.
-
-    With PostgreSQL/Supabase EduFlow and the attendance module share one database,
-    so the EduFlow tables are read directly; with SQLite they are read from school.db."""
-    if _engine is not None and _engine.dialect.name != "sqlite":
-        try:
-            students = q(_EF_STUDENTS_SQL)
-            teachers = q(_EF_TEACHERS_SQL)
-            subjects = q(_EF_SUBJECTS_SQL)
-            assignments = list(q(_EF_ASSIGNMENTS_SQL)) + list(q(_EF_TEACHER_SUBJECTS_SQL))
-        except Exception as exc:  # noqa: BLE001
-            return _sync_error(f"تعذر قراءة جداول EduFlow من قاعدة البيانات: {exc}")
-    else:
-        path = _eduflow_db_path()
-        if not os.path.exists(path):
-            return _sync_error("قاعدة EduFlow غير موجودة في هذا المسار")
-        try:
-            conn = sqlite3.connect(path)
-            conn.execute("PRAGMA query_only = ON")
-            conn.row_factory = sqlite3.Row
-            try:
-                students = conn.execute(_EF_STUDENTS_SQL).fetchall()
-                teachers = conn.execute(_EF_TEACHERS_SQL).fetchall()
-                subjects = conn.execute(_EF_SUBJECTS_SQL).fetchall()
-                assignments = (list(conn.execute(_EF_ASSIGNMENTS_SQL).fetchall())
-                               + list(conn.execute(_EF_TEACHER_SUBJECTS_SQL).fetchall()))
-            finally:
-                conn.close()
-        except sqlite3.Error as exc:
-            return _sync_error(f"تعذر قراءة قاعدة EduFlow: {exc}")
+def _sync_eduflow_people(school_id=None):
+    """يستورد طلاب ومعلمي ومواد مدرسة واحدة من EduFlow (قراءة فقط). آمن للتكرار.
+    school_id=None (مدير النظام/التشغيل التلقائي): كل المدارس المفعّلة لها ميزة NFC فقط.
+    كل سجل يُحفظ مع school_id، فلا تختلط بيانات المدارس حتى لو تشابهت أسماء الصفوف."""
+    if school_id is not None and not school_nfc_enabled(school_id):
+        return _sync_error("ميزة بطاقات NFC غير مفعّلة لهذه المدرسة")
+    params = {"sid": school_id} if school_id is not None else {}
+    jobs = ((_EF_STUDENTS_SQL, "s"), (_EF_TEACHERS_SQL, "t"), (_EF_SUBJECTS_SQL, "sb"),
+            (_EF_ASSIGNMENTS_SQL, "t"), (_EF_TEACHER_SUBJECTS_SQL, "t"))
+    sqls = [_ef_sql(b, a, school_id) for b, a in jobs]
+    try:
+        students, teachers, subjects, assign_a, assign_b = [_ef_rows(sql, **params) for sql in sqls]
+    except FileNotFoundError as exc:
+        return _sync_error(str(exc))
+    except Exception as exc:  # noqa: BLE001
+        return _sync_error(f"تعذر قراءة بيانات EduFlow: {exc}")
+    assignments = list(assign_a) + list(assign_b)
 
     _migrate_class_names()
-    res = {"students_added": 0, "students_skipped": 0, "students_total": len(students),
+    res = {"students_added": 0, "students_updated": 0, "students_skipped": 0, "students_total": len(students),
            "teachers_added": 0, "teachers_skipped": 0, "teachers_total": len(teachers),
            "subjects_added": 0, "homerooms_added": 0, "links_added": 0}
 
@@ -1055,25 +1277,34 @@ def _sync_eduflow_people():
         name = (row["full_name"] or "").strip()
         if not name:
             continue
+        school = row["school_id"]
         class_name = _norm_class(row["grade"])
-        ref = f"eduflow:{row['school_id']}:{row['id']}"
-        # التطابق بالمرجع فقط؛ بالاسم+الصف فقط للطلاب المُدخلين يدوياً (بلا مرجع) كي لا يُهمَل
-        # طلاب مدارس/شعب مختلفة يحملون الاسم نفسه.
-        exists = q("SELECT id, external_ref FROM nfc_students WHERE external_ref=:r "
-                   "OR (COALESCE(external_ref,'')='' AND name=:n AND COALESCE(class_name,'')=:c "
-                   "AND COALESCE(active,1)=1) LIMIT 1", r=ref, n=name, c=class_name)
-        if exists:
-            if not exists[0].get("external_ref"):
-                q("UPDATE nfc_students SET external_ref=:r WHERE id=:i", r=ref, i=exists[0]["id"])
-            res["students_skipped"] += 1
+        ref = f"eduflow:{school}:{row['id']}"
+        found = q("SELECT id, name, class_name, school_id FROM nfc_students WHERE external_ref=:r LIMIT 1", r=ref)
+        if not found:
+            # طالب أُدخل يدوياً بلا مرجع في المدرسة نفسها (أو بلا مدرسة): يُربط بدل تكراره
+            found = q("SELECT id, name, class_name, school_id FROM nfc_students "
+                      "WHERE COALESCE(external_ref,'')='' AND name=:n AND COALESCE(class_name,'')=:c "
+                      "AND COALESCE(active,1)=1 AND (school_id=:s OR school_id IS NULL) LIMIT 1",
+                      n=name, c=class_name, s=school)
+        if found:
+            f = found[0]
+            if (f["name"], f["class_name"] or "", f["school_id"]) != (name, class_name, school):
+                q("UPDATE nfc_students SET name=:n, class_name=:c, school_id=:s, external_ref=:r WHERE id=:i",
+                  n=name, c=class_name, s=school, r=ref, i=f["id"])   # نُقل لصف آخر/صُحّح اسمه
+                res["students_updated"] += 1
+            else:
+                q("UPDATE nfc_students SET external_ref=:r WHERE id=:i AND COALESCE(external_ref,'')=''",
+                  r=ref, i=f["id"])
+                res["students_skipped"] += 1
             continue
         info = " • ".join(part for part in (
             f"كود: {row['student_code']}" if row["student_code"] else "",
             f"مدرسة: {row['school_name']}" if row["school_name"] else "",
             f"غرفة: {row['room']}" if row["room"] else "",
         ) if part)
-        q("INSERT INTO nfc_students (name,class_name,info,address,created_at,external_ref) "
-          "VALUES (:n,:c,:i,'',:t,:r)", n=name, c=class_name, i=info, t=_now(), r=ref)
+        q("INSERT INTO nfc_students (name,class_name,info,address,created_at,external_ref,school_id) "
+          "VALUES (:n,:c,:i,'',:t,:r,:s)", n=name, c=class_name, i=info, t=_now(), r=ref, s=school)
         res["students_added"] += 1
 
     teacher_ids = {}
@@ -1081,11 +1312,16 @@ def _sync_eduflow_people():
         name = (row["full_name"] or "").strip()
         if not name:
             continue
-        ref = f"eduflow:t:{row['school_id']}:{row['id']}"
-        found = q("SELECT id, external_ref FROM nfc_teachers WHERE external_ref=:r OR name=:n LIMIT 1",
-                  r=ref, n=name)
+        school = row["school_id"]
+        ref = f"eduflow:t:{school}:{row['id']}"
+        found = q("SELECT id FROM nfc_teachers WHERE external_ref=:r LIMIT 1", r=ref)
+        if not found:   # معلم يدوي بلا مرجع في المدرسة نفسها فقط (لا دمج بين مدارس)
+            found = q("SELECT id FROM nfc_teachers WHERE COALESCE(external_ref,'')='' AND name=:n "
+                      "AND (school_id=:s OR school_id IS NULL) LIMIT 1", n=name, s=school)
         if found:
             tid = found[0]["id"]
+            q("UPDATE nfc_teachers SET name=:n, school_id=:s, external_ref=:r WHERE id=:i",
+              n=name, s=school, r=ref, i=tid)
             res["teachers_skipped"] += 1
         else:
             info = " • ".join(part for part in (
@@ -1093,11 +1329,11 @@ def _sync_eduflow_people():
                 f"مدرسة: {row['school_name']}" if row["school_name"] else "",
                 f"تخصص: {row['specialization']}" if row["specialization"] else "",
             ) if part)
-            tid = q("INSERT INTO nfc_teachers (name,info,created_at,external_ref) "
-                    "VALUES (:n,:i,:t,:r) RETURNING id",
-                    n=name, i=info, t=_now(), r=ref)[0]["id"]
+            tid = q("INSERT INTO nfc_teachers (name,info,created_at,external_ref,school_id) "
+                    "VALUES (:n,:i,:t,:r,:s) RETURNING id",
+                    n=name, i=info, t=_now(), r=ref, s=school)[0]["id"]
             res["teachers_added"] += 1
-        teacher_ids[(row["school_id"], row["id"])] = tid
+        teacher_ids[(school, row["id"])] = tid
         if not q("SELECT 1 FROM nfc_teacher_homerooms WHERE teacher_id=:t LIMIT 1", t=tid):
             for grade in _split_grades(row["grade_level"]):   # قد يحوي أكثر من صف: «أ، ب»
                 q("INSERT INTO nfc_teacher_homerooms (teacher_id,class_name) VALUES (:t,:c)", t=tid, c=grade)
@@ -1108,27 +1344,29 @@ def _sync_eduflow_people():
         name = (row["name"] or "").strip()
         if not name:
             continue
+        school = row["school_id"]
         class_name = _norm_class(row["grade_level"])
-        found = q("SELECT id FROM nfc_subjects WHERE name=:n AND COALESCE(class_name,'')=:c LIMIT 1",
-                  n=name, c=class_name)
+        found = q("SELECT id FROM nfc_subjects WHERE name=:n AND COALESCE(class_name,'')=:c AND school_id=:s LIMIT 1",
+                  n=name, c=class_name, s=school)
         if found:
             sid = found[0]["id"]
         else:
-            sid = q("INSERT INTO nfc_subjects (name,class_name) VALUES (:n,:c) RETURNING id",
-                    n=name, c=class_name)[0]["id"]
+            sid = q("INSERT INTO nfc_subjects (name,class_name,school_id) VALUES (:n,:c,:s) RETURNING id",
+                    n=name, c=class_name, s=school)[0]["id"]
             res["subjects_added"] += 1
-        subject_ids[(row["school_id"], name, _norm_class(row["grade_level"]))] = sid
+        subject_ids[(school, name, class_name)] = sid
 
     for row in assignments:
-        tid = teacher_ids.get((row["school_id"], row["teacher_id"]))
+        school = row["school_id"]
+        tid = teacher_ids.get((school, row["teacher_id"]))
         if not tid:
             continue
         name = (row["subject_name"] or "").strip()
         class_name = _norm_class(row["grade_level"] or row["class_name"])
-        sid = subject_ids.get((row["school_id"], name, _norm_class(row["grade_level"])))
+        sid = subject_ids.get((school, name, _norm_class(row["grade_level"])))
         if not sid:
-            found = q("SELECT id FROM nfc_subjects WHERE name=:n AND COALESCE(class_name,'')=:c LIMIT 1",
-                      n=name, c=class_name)
+            found = q("SELECT id FROM nfc_subjects WHERE name=:n AND COALESCE(class_name,'')=:c AND school_id=:s LIMIT 1",
+                      n=name, c=class_name, s=school)
             if not found:
                 continue
             sid = found[0]["id"]
@@ -1141,8 +1379,7 @@ def _sync_eduflow_people():
 
 
 def _auto_sync_eduflow():
-    if _engine is not None and _engine.dialect.name != "sqlite":
-        time.sleep(5)  # first start on an empty Supabase DB: let EduFlow create its tables
+    time.sleep(5)  # أول تشغيل: اترك EduFlow ينشئ جداوله وأعمدته (schools.nfc_enabled) أولاً
     try:
         res = _sync_eduflow_people()
         if res.get("error"):
@@ -1156,27 +1393,28 @@ def _auto_sync_eduflow():
         log.exception("sync eduflow failed: %s", exc)
 
 
+def _sync_response(extra):
+    res = _sync_eduflow_people(_sid())
+    if res.get("error"):
+        code = 403 if "غير مفعّلة" in res["error"] else (404 if "غير موجودة" in res["error"] else 500)
+        return jsonify(error=res["error"]), code
+    return jsonify(**extra(res))
+
+
 @bp.post("/api/students/import-eduflow")
 def import_eduflow_students():
-    res = _sync_eduflow_people()
-    if res.get("error"):
-        code = 404 if "غير موجودة" in res["error"] else 500
-        return jsonify(error=res["error"]), code
-    return jsonify(added=res["students_added"], skipped=res["students_skipped"],
-                   total=res["students_total"], **res)
+    return _sync_response(lambda res: dict(added=res["students_added"], skipped=res["students_skipped"],
+                                           total=res["students_total"], **res))
 
 
 @bp.post("/api/people/sync-eduflow")
 def sync_eduflow_people():
-    res = _sync_eduflow_people()
-    if res.get("error"):
-        code = 404 if "غير موجودة" in res["error"] else 500
-        return jsonify(error=res["error"]), code
-    return jsonify(success=True, **res)
+    return _sync_response(lambda res: dict(success=True, **res))
 
 
 @bp.put("/api/students/<int:sid>")
 def edit_student(sid):
+    _owned("nfc_students", sid, _sid())
     d = _json()
     q("UPDATE nfc_students SET name=:n, class_name=:c, info=:i, address=:a WHERE id=:id",
       n=(d.get("name") or "").strip(), c=(d.get("class_name") or "").strip(),
@@ -1186,6 +1424,7 @@ def edit_student(sid):
 
 @bp.delete("/api/students/<int:sid>")
 def del_student(sid):
+    _owned("nfc_students", sid, _sid())
     # أرشفة لا حذف: تبقى سجلات الحضور وتُفكّ البطاقة
     q("DELETE FROM nfc_cards WHERE student_id=:s", s=sid)
     q("UPDATE nfc_students SET active=0 WHERE id=:s", s=sid)
@@ -1197,44 +1436,61 @@ def link_card():
     d = _json()
     if not (d.get("uid") or "").strip():
         return jsonify(error="امسح بطاقة أولاً"), 400
-    _link(_int(d.get("student_id")), d["uid"])
+    sid = _int(d.get("student_id"))
+    _owned("nfc_students", sid, _sid())
+    _link(sid, d["uid"])
     return jsonify(ok=True)
 
 
 @bp.delete("/api/cards/<uid>")
 def unlink_card(uid):
+    sc = _sid()
+    if sc is not None:
+        r = q("SELECT s.school_id FROM nfc_cards c JOIN nfc_students s ON s.id=c.student_id WHERE c.uid=:u",
+              u=uid.upper())
+        if not r or r[0]["school_id"] != sc:
+            abort(404, "البطاقة غير موجودة")
     q("DELETE FROM nfc_cards WHERE uid=:u", u=uid.upper())
     return jsonify(ok=True)
 
 
 @bp.get("/api/subjects")
 def subjects():
-    return jsonify(q("SELECT * FROM nfc_subjects ORDER BY class_name, name"))
+    p = {}
+    return jsonify(q("SELECT * FROM nfc_subjects WHERE 1=1" + _and("school_id", _sid(), p)
+                     + " ORDER BY class_name, name", **p))
 
 
 @bp.post("/api/subjects")
 def add_subject():
     d = _json()
+    school = _sid(required=True)
     if not (d.get("name") or "").strip():
         return jsonify(error="اسم المادة مطلوب"), 400
-    q("INSERT INTO nfc_subjects (name,class_name) VALUES (:n,:c)", n=d["name"].strip(), c=(d.get("class_name") or "").strip())
+    q("INSERT INTO nfc_subjects (name,class_name,school_id) VALUES (:n,:c,:s)",
+      n=d["name"].strip(), c=(d.get("class_name") or "").strip(), s=school)
     return jsonify(ok=True)
 
 
 # ---------------------------------------------------------- readers/rooms
 @bp.get("/api/classes")
 def classes():
+    p = {}
+    a = _and("school_id", _sid(), p)
     rows = q("SELECT DISTINCT class_name FROM nfc_students WHERE class_name IS NOT NULL AND class_name<>'' "
-             "AND COALESCE(active,1)=1 "
-             "UNION SELECT DISTINCT class_name FROM nfc_subjects WHERE class_name IS NOT NULL AND class_name<>'' "
-             "ORDER BY 1")
+             "AND COALESCE(active,1)=1" + a + " UNION SELECT DISTINCT class_name FROM nfc_subjects "
+             "WHERE class_name IS NOT NULL AND class_name<>''" + a + " ORDER BY 1", **p)
     return jsonify([r["class_name"] for r in rows])
 
 
 @bp.get("/api/readers")
 def readers_list():
-    saved = q("SELECT * FROM nfc_readers ORDER BY class_name, label")
-    online = reader.available()
+    sid = _sid()
+    everything = q("SELECT * FROM nfc_readers ORDER BY class_name, label")
+    saved = [r for r in everything if sid is None or r.get("school_id") == sid]
+    # القارئ المسجّل لمدرسة أخرى لا يظهر لهذه المدرسة بين القرّاء المتصلة
+    foreign = {r["reader_key"] for r in everything if sid is not None and r.get("school_id") not in (None, sid)}
+    online = [n for n in reader.available() if n not in foreign]
     for r in saved:
         r["online"] = r["reader_key"] in online
     return jsonify(saved=saved, online=online)
@@ -1243,28 +1499,36 @@ def readers_list():
 @bp.post("/api/readers")
 def save_reader():
     d = _json()
+    school = _sid(required=True)
     key = (d.get("reader_key") or "").strip()
     cls = (d.get("class_name") or "").strip()
     if not key or not cls:
         return jsonify(error="اسم القارئ والصف مطلوبان"), 400
+    old = q("SELECT school_id FROM nfc_readers WHERE reader_key=:k", k=key)
+    if old and old[0]["school_id"] not in (None, school) and not _is_global():
+        return jsonify(error="هذا القارئ مربوط بمدرسة أخرى"), 409
     q("DELETE FROM nfc_readers WHERE reader_key=:k", k=key)
-    q("INSERT INTO nfc_readers (reader_key,class_name,label) VALUES (:k,:c,:l)",
-      k=key, c=cls, l=(d.get("label") or "").strip())
+    q("INSERT INTO nfc_readers (reader_key,class_name,label,school_id) VALUES (:k,:c,:l,:s)",
+      k=key, c=cls, l=(d.get("label") or "").strip(), s=school)
     return jsonify(ok=True)
 
 
 @bp.post("/api/readers/delete")
 def delete_reader():
-    q("DELETE FROM nfc_readers WHERE reader_key=:k", k=(_json().get("reader_key") or "").strip())
+    key = (_json().get("reader_key") or "").strip()
+    _owned("nfc_readers", key, _sid())
+    q("DELETE FROM nfc_readers WHERE reader_key=:k", k=key)
     return jsonify(ok=True)
 
 
 # ----------------------------------------------------------------- schedule
 @bp.get("/api/schedule")
 def schedule_list():
+    p = {}
     rows = q("SELECT sc.*, t.name AS teacher_name, s.name AS subject_name, s.class_name "
              "FROM nfc_schedule sc JOIN nfc_teachers t ON t.id=sc.teacher_id "
-             "JOIN nfc_subjects s ON s.id=sc.subject_id ORDER BY sc.day, sc.start_time")
+             "JOIN nfc_subjects s ON s.id=sc.subject_id WHERE 1=1" + _and("t.school_id", _sid(), p)
+             + " ORDER BY sc.day, sc.start_time", **p)
     return jsonify(rows)
 
 
@@ -1282,6 +1546,11 @@ def add_schedule():
         return jsonify(error="اليوم غير صحيح"), 400
     if st >= en:
         return jsonify(error="وقت البداية يجب أن يسبق وقت النهاية"), 400
+    scope = _sid()
+    teacher = _owned("nfc_teachers", tid, scope)
+    subject = _owned("nfc_subjects", sid, scope)
+    if teacher.get("school_id") != subject.get("school_id"):
+        return jsonify(error="المعلم والمادة من مدرستين مختلفتين"), 400
     if not q("SELECT 1 AS x FROM nfc_teacher_subjects WHERE teacher_id=:t AND subject_id=:s", t=tid, s=sid):
         return jsonify(error="هذه المادة ليست ضمن مواد المعلم"), 400
     q("INSERT INTO nfc_schedule (teacher_id,subject_id,day,start_time,end_time) VALUES (:t,:s,:d,:a,:b)",
@@ -1291,6 +1560,10 @@ def add_schedule():
 
 @bp.delete("/api/schedule/<int:sid>")
 def delete_schedule(sid):
+    p = {"i": sid}
+    if not q("SELECT sc.id FROM nfc_schedule sc JOIN nfc_teachers t ON t.id=sc.teacher_id WHERE sc.id=:i"
+             + _and("t.school_id", _sid(), p), **p):
+        abort(404, "السجل غير موجود")
     q("DELETE FROM nfc_schedule WHERE id=:i", i=sid)
     return jsonify(ok=True)
 
@@ -1298,7 +1571,9 @@ def delete_schedule(sid):
 # ---------------------------------------------------------------- teachers
 @bp.get("/api/teachers")
 def teachers():
-    rows = q("SELECT id,name,info,external_ref FROM nfc_teachers ORDER BY name")
+    p = {}
+    rows = q("SELECT id,name,info,external_ref,school_id FROM nfc_teachers WHERE 1=1"
+             + _and("school_id", _sid(), p) + " ORDER BY name", **p)
     for t in rows:
         t["subjects"] = _teacher_subjects(t["id"])
         card = q("SELECT uid FROM nfc_teacher_cards WHERE teacher_id=:t", t=t["id"])
@@ -1311,8 +1586,7 @@ def teachers():
 @bp.post("/api/teachers/<int:tid>/homerooms")
 def set_teacher_homerooms(tid):
     """صفوف الإرشاد التي يشرف عليها المعلم (صف واحد أو صفان)."""
-    if not q("SELECT id FROM nfc_teachers WHERE id=:t", t=tid):
-        return jsonify(error="المعلم غير موجود"), 404
+    teacher = _owned("nfc_teachers", tid, _sid())
     d = _json()
     raw = d.get("classes") or []
     if isinstance(raw, str):
@@ -1325,8 +1599,9 @@ def set_teacher_homerooms(tid):
     if len(classes) > 2:
         return jsonify(error="يمكن تعيين صف واحد أو صفين كحد أقصى للمرشد"), 400
     known = {r["class_name"] for r in q(
-        "SELECT DISTINCT class_name FROM nfc_students WHERE class_name IS NOT NULL AND class_name<>'' "
-        "UNION SELECT DISTINCT class_name FROM nfc_subjects WHERE class_name IS NOT NULL AND class_name<>''")}
+        "SELECT DISTINCT class_name FROM nfc_students WHERE class_name IS NOT NULL AND class_name<>'' AND (school_id=:s OR (school_id IS NULL AND :s IS NULL)) "
+        "UNION SELECT DISTINCT class_name FROM nfc_subjects WHERE class_name IS NOT NULL AND class_name<>'' "
+        "AND (school_id=:s OR (school_id IS NULL AND :s IS NULL))", s=teacher.get("school_id"))}
     unknown = [c for c in classes if c not in known]
     if unknown:
         return jsonify(error="صف غير معروف: " + "، ".join(unknown)), 400
@@ -1339,11 +1614,12 @@ def set_teacher_homerooms(tid):
 @bp.post("/api/teachers")
 def add_teacher():
     d = _json()
+    school = _sid(required=True)
     name = (d.get("name") or "").strip()
     if not name:
         return jsonify(error="اسم المعلم مطلوب"), 400
-    tid = q("INSERT INTO nfc_teachers (name,info,created_at) VALUES (:n,:i,:t) RETURNING id",
-            n=name, i=(d.get("info") or "").strip(), t=_now())[0]["id"]
+    tid = q("INSERT INTO nfc_teachers (name,info,created_at,school_id) VALUES (:n,:i,:t,:s) RETURNING id",
+            n=name, i=(d.get("info") or "").strip(), t=_now(), s=school)[0]["id"]
     _set_teacher_subjects(tid, d.get("subject_ids"))
     if (d.get("uid") or "").strip():
         _link_teacher(tid, d["uid"])
@@ -1352,6 +1628,7 @@ def add_teacher():
 
 @bp.put("/api/teachers/<int:tid>")
 def edit_teacher(tid):
+    _owned("nfc_teachers", tid, _sid())
     d = _json()
     q("UPDATE nfc_teachers SET name=:n, info=:i WHERE id=:id",
       n=(d.get("name") or "").strip(), i=(d.get("info") or "").strip(), id=tid)
@@ -1362,6 +1639,7 @@ def edit_teacher(tid):
 
 @bp.delete("/api/teachers/<int:tid>")
 def del_teacher(tid):
+    _owned("nfc_teachers", tid, _sid())
     q("DELETE FROM nfc_teacher_cards WHERE teacher_id=:t", t=tid)
     q("DELETE FROM nfc_teacher_subjects WHERE teacher_id=:t", t=tid)
     q("DELETE FROM nfc_teacher_homerooms WHERE teacher_id=:t", t=tid)
@@ -1375,12 +1653,20 @@ def link_teacher_card():
     d = _json()
     if not (d.get("uid") or "").strip():
         return jsonify(error="امسح بطاقة أولاً"), 400
-    _link_teacher(_int(d.get("teacher_id")), d["uid"])
+    tid = _int(d.get("teacher_id"))
+    _owned("nfc_teachers", tid, _sid())
+    _link_teacher(tid, d["uid"])
     return jsonify(ok=True)
 
 
 @bp.delete("/api/teachers/cards/<uid>")
 def unlink_teacher_card(uid):
+    sc = _sid()
+    if sc is not None:
+        r = q("SELECT t.school_id FROM nfc_teacher_cards c JOIN nfc_teachers t ON t.id=c.teacher_id WHERE c.uid=:u",
+              u=uid.upper())
+        if not r or r[0]["school_id"] != sc:
+            abort(404, "البطاقة غير موجودة")
     q("DELETE FROM nfc_teacher_cards WHERE uid=:u", u=uid.upper())
     return jsonify(ok=True)
 
@@ -1444,16 +1730,17 @@ def _teacher_scan(teacher, subject_id=None, room_class=None):
     cls = room_class or (chosen.get("class_name") or "").strip()
     if not cls:
         return jsonify(error="المادة «%s» غير مرتبطة بصف" % chosen["name"]), 400
+    # حصة الصف المفتوحة داخل مدرسة المعلم فقط (أسماء الصفوف تتكرر بين المدارس)
     busy = [r for r in q("SELECT x.*, t.name AS teacher_name FROM nfc_sessions x JOIN nfc_teachers t ON t.id=x.teacher_id "
-                         "WHERE x.att_date=:d AND x.checkout_time IS NULL ORDER BY x.id DESC",
-                         d=day) if _ckey(r["class_name"]) == _ckey(cls)][:1]
+                         "WHERE x.att_date=:d AND x.checkout_time IS NULL AND (x.school_id=:sc OR (x.school_id IS NULL AND :sc IS NULL)) ORDER BY x.id DESC",
+                         d=day, sc=teacher.get("school_id")) if _ckey(r["class_name"]) == _ckey(cls)][:1]
     if busy:
         return jsonify(status="class_busy", teacher=teacher, subject=chosen, class_name=cls,
                        busy_teacher=busy[0]["teacher_name"])
     ends = n + timedelta(minutes=_duration_minutes())
-    q("INSERT INTO nfc_sessions (teacher_id,subject_id,class_name,att_date,checkin_time,ends_at) "
-      "VALUES (:t,:s,:c,:d,:n,:e)", t=teacher["id"], s=chosen["id"], c=cls, d=day, n=now,
-      e=ends.strftime("%Y-%m-%d %H:%M:%S"))
+    q("INSERT INTO nfc_sessions (teacher_id,subject_id,class_name,att_date,checkin_time,ends_at,school_id) "
+      "VALUES (:t,:s,:c,:d,:n,:e,:sc)", t=teacher["id"], s=chosen["id"], c=cls, d=day, n=now,
+      e=ends.strftime("%Y-%m-%d %H:%M:%S"), sc=teacher.get("school_id"))
     return jsonify(status="teacher_in", teacher=teacher, subject=chosen, class_name=cls, time=now,
                    duration=_duration_minutes(), ends_at=ends.strftime("%Y-%m-%d %H:%M:%S"))
 
@@ -1471,8 +1758,8 @@ def _student_scan(student, uid, room_class=None):
         return jsonify(status="no_class", student=student)
     sess = [r for r in q("SELECT x.*, t.name AS teacher_name, sb.name AS subject_name FROM nfc_sessions x "
                          "JOIN nfc_teachers t ON t.id=x.teacher_id JOIN nfc_subjects sb ON sb.id=x.subject_id "
-                         "WHERE x.att_date=:d AND x.checkout_time IS NULL ORDER BY x.id DESC",
-                         d=date.today().isoformat()) if _ckey(r["class_name"]) == _ckey(cls)][:1]
+                         "WHERE x.att_date=:d AND x.checkout_time IS NULL AND (x.school_id=:sc OR (x.school_id IS NULL AND :sc IS NULL)) ORDER BY x.id DESC",
+                         d=date.today().isoformat(), sc=student.get("school_id")) if _ckey(r["class_name"]) == _ckey(cls)][:1]
     if not sess:
         # المعلم لم يدخل بعد — لا يُسجَّل حضور الطالب
         return jsonify(status="no_session", student=student)
@@ -1506,15 +1793,14 @@ def _student_scan(student, uid, room_class=None):
 
 
 def _manual(student_id, session_id=None, subject_id=None, note=""):
-    r = q("SELECT * FROM nfc_students WHERE id=:i", i=student_id)
-    st = r[0] if r else None
-    if not st:
-        return jsonify(status="unknown"), 404
+    st = _owned("nfc_students", student_id, _sid())
     if st.get("active") == 0:
         return jsonify(error="الطالب مؤرشف"), 400
+    if not school_nfc_enabled(st.get("school_id")):
+        return jsonify(error="ميزة بطاقات NFC غير مفعّلة لهذه المدرسة"), 403
     if session_id:
         s = q("SELECT * FROM nfc_sessions WHERE id=:i AND checkout_time IS NULL", i=session_id)
-        if not s:
+        if not s or s[0].get("school_id") != st.get("school_id"):
             return jsonify(error="الحصة مغلقة أو غير موجودة"), 400
         s = s[0]
         if _ckey(st.get("class_name")) != _ckey(s["class_name"]):
@@ -1522,7 +1808,8 @@ def _manual(student_id, session_id=None, subject_id=None, note=""):
         subj, day = s["subject_id"], s["att_date"]
     elif subject_id:
         subj, day = _int(subject_id), date.today().isoformat()
-        if not q("SELECT id FROM nfc_subjects WHERE id=:i", i=subj):
+        sub = q("SELECT school_id FROM nfc_subjects WHERE id=:i", i=subj)
+        if not sub or sub[0]["school_id"] != st.get("school_id"):
             return jsonify(error="المادة غير موجودة"), 400
     else:
         return jsonify(error="الحصة مطلوبة"), 400
@@ -1549,7 +1836,7 @@ def _clone_window():
         return 20.0
 
 
-def _check_clone(uid, rk, who):
+def _check_clone(uid, rk, who, school_id=None):
     """نفس البطاقة في قارئين مختلفين خلال ثوانٍ = اشتباه استنساخ/تمرير بطاقة."""
     if not rk:
         return None
@@ -1561,8 +1848,8 @@ def _check_clone(uid, rk, who):
             _last_seen.pop(k, None)
     if prev and prev[0] != rk and now - prev[1] <= win:
         secs = int(now - prev[1])
-        q("INSERT INTO nfc_alerts (ts,uid,who,reader_a,reader_b,seconds) VALUES (:t,:u,:w,:a,:b,:s)",
-          t=_now(), u=uid, w=who or "", a=prev[0], b=rk, s=secs)
+        q("INSERT INTO nfc_alerts (ts,uid,who,reader_a,reader_b,seconds,school_id) VALUES (:t,:u,:w,:a,:b,:s,:sc)",
+          t=_now(), u=uid, w=who or "", a=prev[0], b=rk, s=secs, sc=school_id)
         return {"type": "clone", "seconds": secs, "other_reader": prev[0]}
     return None
 
@@ -1580,8 +1867,9 @@ def _close_stale_sessions():
 def _log_scan(uid, rk, status="received"):
     """سجل خاص بكل قارئ: تُحفظ المسحة قبل معالجتها ثم تُحدَّث نتيجتها."""
     room = _room(rk) if rk else None
-    return q("INSERT INTO nfc_scans (ts,uid,reader_key,class_name,status) VALUES (:t,:u,:k,:c,:s) RETURNING id",
-             t=_now(), u=uid, k=rk or "", c=room["class_name"] if room else "", s=status)[0]["id"]
+    return q("INSERT INTO nfc_scans (ts,uid,reader_key,class_name,status,school_id) VALUES (:t,:u,:k,:c,:s,:sc) RETURNING id",
+             t=_now(), u=uid, k=rk or "", c=room["class_name"] if room else "", s=status,
+             sc=room.get("school_id") if room else None)[0]["id"]
 
 
 def _log_done(sid, data):
@@ -1590,8 +1878,10 @@ def _log_done(sid, data):
     data = data or {}
     who = (data.get("student") or data.get("teacher") or {}).get("name") or ""
     kind = "teacher" if data.get("teacher") and not data.get("student") else ("student" if data.get("student") else "")
-    q("UPDATE nfc_scans SET kind=:k, who=:w, status=:s, error=:e WHERE id=:i", k=kind, w=who,
-      s=data.get("status") or ("error" if data.get("error") else ""), e=data.get("error"), i=sid)
+    person = data.get("student") or data.get("teacher") or {}
+    q("UPDATE nfc_scans SET kind=:k, who=:w, status=:s, error=:e, school_id=COALESCE(school_id,:sc) WHERE id=:i",
+      k=kind, w=who, s=data.get("status") or ("error" if data.get("error") else ""), e=data.get("error"),
+      sc=person.get("school_id"), i=sid)
 
 
 def _process_scan(uid, rk, subject_id=None):
@@ -1615,22 +1905,42 @@ def _process_scan_inner(uid, rk, subject_id=None):
     room = _room(rk) if rk else None
     if rk and not room:
         return {"error": "هذا القارئ غير مربوط بقاعة — عرّفه من صفحة القاعات والقرّاء"}, 400
+    if room and room.get("school_id") is None and not _auth_enabled:
+        return {"error": "هذا القارئ غير مربوط بمدرسة — عيّنه لمدرسة من صفحة القاعات والقرّاء"}, 400
     room_class = room["class_name"] if room else None
     teacher = _lookup_teacher(uid)
+    student = None if teacher else _lookup(uid)
+    person = teacher or student
+    if not person:
+        return {"status": "unknown", "uid": uid}, 200
+    school = person.get("school_id")
+    if school is None and not _auth_enabled:
+        return {"error": "هذه البطاقة غير مرتبطة بمدرسة — أعد ربطها من صفحة البطاقات"}, 400
+    if room and room.get("school_id") != school:
+        # بطاقة مدرسة أخرى على قارئ هذه المدرسة: لا يُسجَّل شيء ولا تُكشف بيانات صاحبها
+        return {"error": "هذه البطاقة تابعة لمدرسة أخرى"}, 403
+    if not school_nfc_enabled(school):
+        return {"error": "ميزة بطاقات NFC غير مفعّلة لهذه المدرسة"}, 403
     if teacher:
         data, code = _unwrap(_teacher_scan(teacher, subject_id, room_class))
         who = teacher["name"]
     else:
-        st = _lookup(uid)
-        if not st:
-            return {"status": "unknown", "uid": uid}, 200
-        data, code = _unwrap(_student_scan(st, uid, room_class))
-        who = st["name"]
+        data, code = _unwrap(_student_scan(student, uid, room_class))
+        who = student["name"]
     if code == 200:
-        alert = _check_clone(uid, rk, who)
+        alert = _check_clone(uid, rk, who, school)
         if alert:
             data["alert"] = alert
     return data, code
+
+
+def _result_school(data, rk):
+    """مدرسة نتيجة المسح (لتوجيه الحدث إلى شاشة مدرسته فقط)."""
+    person = (data or {}).get("student") or (data or {}).get("teacher") or {}
+    if person.get("school_id") is not None:
+        return person["school_id"]
+    room = _room(rk) if rk else None
+    return room.get("school_id") if room else None
 
 
 @bp.post("/api/attend")
@@ -1701,7 +2011,8 @@ def device_ping():
     if rk:
         _touch_remote(rk)
     return jsonify(ok=True, reader_key=rk, linked=bool(room),
-                   class_name=(room or {}).get("class_name"))
+                   class_name=(room or {}).get("class_name"), school_id=(room or {}).get("school_id"),
+                   nfc_enabled=school_nfc_enabled((room or {}).get("school_id")))
 
 
 @bp.post("/api/device/scan")
@@ -1728,11 +2039,11 @@ def device_scan():
                     return jsonify(ok=True, duplicate=True)
             if time.time() < _enroll_until:   # صفحة ربط البطاقات مفتوحة: لا تُسجَّل مسحات الحضور
                 _log_scan(uid, rk, status="held")
-                reader.publish(uid, rk, None, held=True)
+                reader.publish(uid, rk, None, held=True, school_id=_result_school(None, rk))
                 data, code = {"status": "held"}, 200
             else:
                 data, code = _process_scan(uid, rk)
-                reader.publish(uid, rk, data)
+                reader.publish(uid, rk, data, school_id=_result_school(data, rk))
             if sid:
                 with _dev_lock:
                     _dev_seen[sid] = now
@@ -1750,7 +2061,7 @@ def _handle_scan(app, e):
                 _log_scan(e["uid"], e["reader"], status="held")
         except Exception:
             log.exception("تعذّر تسجيل مسحة معلّقة")
-        reader.publish(e["uid"], e["reader"], None, held=True)
+        reader.publish(e["uid"], e["reader"], None, held=True, school_id=_result_school(None, e["reader"]))
         return
     try:
         with app.app_context(), _scan_lock:
@@ -1758,7 +2069,7 @@ def _handle_scan(app, e):
     except Exception:
         log.exception("فشل تسجيل مسحة")
         data = {"error": "خطأ داخلي أثناء تسجيل المسحة"}
-    reader.publish(e["uid"], e["reader"], data)
+    reader.publish(e["uid"], e["reader"], data, school_id=_result_school(data, e["reader"]))
 
 
 def _dispatch_once(app, n):
@@ -1790,9 +2101,12 @@ def _start_dispatcher(app):
 
 @bp.get("/api/session/current")
 def session_current():
+    scope = _sid()
     rk = (request.args.get("reader_key") or "").strip()
     room = _room(rk) if rk else None
     if rk and not room:
+        return jsonify(error="هذا القارئ غير مربوط بقاعة"), 400
+    if room and scope is not None and room.get("school_id") != scope:
         return jsonify(error="هذا القارئ غير مربوط بقاعة"), 400
     _close_stale_sessions()
     day = date.today().isoformat()
@@ -1801,8 +2115,9 @@ def session_current():
            "WHERE x.att_date=:d AND x.checkout_time IS NULL")
     p = {"d": day}
     if room:
-        sql += " AND x.class_name=:c"
-        p["c"] = room["class_name"]
+        sql += " AND x.class_name=:c AND (x.school_id=:rs OR (x.school_id IS NULL AND :rs IS NULL))"
+        p["c"], p["rs"] = room["class_name"], room["school_id"]
+    sql += _and("x.school_id", scope, p)
     ss = q(sql + " ORDER BY x.checkin_time DESC", **p)
     now = datetime.now()
     for s in ss:
@@ -1813,7 +2128,8 @@ def session_current():
                          "JOIN nfc_students st ON st.id=a.student_id WHERE a.session_id=:x ORDER BY a.att_time",
                          x=s["id"])
         ids = {p["id"] for p in s["present"]}
-        allst = q("SELECT id, name FROM nfc_students WHERE class_name=:c AND COALESCE(active,1)=1 ORDER BY name", c=s["class_name"])
+        allst = q("SELECT id, name FROM nfc_students WHERE class_name=:c AND (school_id=:s OR (school_id IS NULL AND :s IS NULL)) "
+                  "AND COALESCE(active,1)=1 ORDER BY name", c=s["class_name"], s=s["school_id"])
         s["absent"] = [x for x in allst if x["id"] not in ids]
     return jsonify(ss)
 
@@ -1822,30 +2138,30 @@ def session_current():
 def attendance():
     sid = request.args.get("subject_id", type=int)
     d = request.args.get("date") or date.today().isoformat()
-    sub = q("SELECT * FROM nfc_subjects WHERE id=:i", i=sid)
-    if not sub:
-        return jsonify(error="مادة غير موجودة"), 404
+    sub = _owned("nfc_subjects", sid, _sid())
     present = q("SELECT s.id,s.name,s.class_name,a.att_time FROM nfc_attendance a JOIN nfc_students s ON s.id=a.student_id "
                 "WHERE a.subject_id=:b AND a.att_date=:d ORDER BY a.att_time DESC", b=sid, d=d)
-    cls = sub[0]["class_name"]
-    allst = q("SELECT id,name,class_name FROM nfc_students WHERE COALESCE(active,1)=1"
-              + (" AND class_name=:c" if cls else "") + " ORDER BY name",
-              **({"c": cls} if cls else {}))
+    cls = sub["class_name"]
+    p = {"sc": sub["school_id"]}
+    if cls:
+        p["c"] = cls
+    allst = q("SELECT id,name,class_name FROM nfc_students WHERE COALESCE(active,1)=1 AND (school_id=:sc OR (school_id IS NULL AND :sc IS NULL))"
+              + (" AND class_name=:c" if cls else "") + " ORDER BY name", **p)
     ids = {p["id"] for p in present}
     return jsonify(present=present, absent=[s for s in allst if s["id"] not in ids])
 
 
-def _report(sid, f, t):
+def _report(sid, f, t, scope=None):
     sub = q("SELECT * FROM nfc_subjects WHERE id=:i", i=sid)
-    if not sub:
+    if not sub or (scope is not None and sub[0].get("school_id") != scope):
         return None
     cls = sub[0]["class_name"]
     total = q("SELECT COUNT(DISTINCT att_date) AS n FROM nfc_attendance WHERE subject_id=:b AND att_date BETWEEN :f AND :t",
               b=sid, f=f, t=t)[0]["n"]
-    p = {"b": sid, "f": f, "t": t}
+    p = {"b": sid, "f": f, "t": t, "sc": sub[0]["school_id"]}
     if cls:
         p["c"] = cls
-    conds = ["(COALESCE(s.active,1)=1 OR a.id IS NOT NULL)"] + (["s.class_name=:c"] if cls else [])
+    conds = ["(COALESCE(s.active,1)=1 OR a.id IS NOT NULL)", "(s.school_id=:sc OR (s.school_id IS NULL AND :sc IS NULL))"] + (["s.class_name=:c"] if cls else [])
     rows = q("SELECT s.name, s.class_name, COUNT(a.id) AS present, COUNT(CASE WHEN a.manual=1 THEN 1 END) AS manual "
              "FROM nfc_students s "
              "LEFT JOIN nfc_attendance a ON a.student_id=s.id AND a.subject_id=:b AND a.att_date BETWEEN :f AND :t "
@@ -1864,7 +2180,7 @@ def _range():
 
 @bp.get("/api/report")
 def report():
-    rows = _report(request.args.get("subject_id", type=int), *_range())
+    rows = _report(request.args.get("subject_id", type=int), *_range(), scope=_sid())
     if rows is None:
         return jsonify(error="مادة غير موجودة"), 404
     return jsonify(rows)
@@ -1872,7 +2188,7 @@ def report():
 
 @bp.get("/api/report.csv")
 def report_csv():
-    rows = _report(request.args.get("subject_id", type=int), *_range())
+    rows = _report(request.args.get("subject_id", type=int), *_range(), scope=_sid())
     if rows is None:
         return jsonify(error="مادة غير موجودة"), 404
     o = io.StringIO()
@@ -1885,14 +2201,16 @@ def report_csv():
 
 
 # ---------------------------------------------------------- teacher reports
-def _session_report(f, t):
+def _session_report(f, t, scope=None):
+    p = {"f": f, "t": t}
     rows = q("SELECT x.*, t.name AS teacher_name, sb.name AS subject_name, "
              "(SELECT COUNT(*) FROM nfc_attendance a WHERE a.session_id=x.id) AS present, "
              "(SELECT COUNT(*) FROM nfc_attendance a WHERE a.session_id=x.id AND a.exit_auto=1) AS auto_exited, "
              "(SELECT COUNT(*) FROM nfc_attendance a WHERE a.session_id=x.id AND a.manual=1) AS manual "
              "FROM nfc_sessions x JOIN nfc_teachers t ON t.id=x.teacher_id "
              "JOIN nfc_subjects sb ON sb.id=x.subject_id "
-             "WHERE x.att_date BETWEEN :f AND :t ORDER BY x.att_date DESC, x.checkin_time DESC", f=f, t=t)
+             "WHERE x.att_date BETWEEN :f AND :t" + _and("x.school_id", scope, p)
+             + " ORDER BY x.att_date DESC, x.checkin_time DESC", **p)
     for r in rows:
         r["duration"] = None
         if r.get("checkout_time"):
@@ -1907,15 +2225,15 @@ def _session_report(f, t):
 
 @bp.get("/api/report/sessions")
 def report_sessions():
-    return jsonify(_session_report(*_range()))
+    return jsonify(_session_report(*_range(), scope=_sid()))
 
 
 def _reader_log():
     k = (request.args.get("reader_key") or "").strip()
     f, t = _range()
-    sql = ("SELECT s.*, COALESCE(r.label,'') AS label FROM nfc_scans s LEFT JOIN nfc_readers r "
-           "ON r.reader_key=s.reader_key WHERE s.ts>=:f AND s.ts<=:t")
     p = {"f": f + " 00:00:00", "t": t + " 23:59:59"}
+    sql = ("SELECT s.*, COALESCE(r.label,'') AS label FROM nfc_scans s LEFT JOIN nfc_readers r "
+           "ON r.reader_key=s.reader_key WHERE s.ts>=:f AND s.ts<=:t" + _and("s.school_id", _sid(), p))
     if k:
         sql += " AND s.reader_key=:k"
         p["k"] = k
@@ -1941,7 +2259,7 @@ def report_reader_csv():
 
 @bp.get("/api/report/sessions.csv")
 def report_sessions_csv():
-    rows = _session_report(*_range())
+    rows = _session_report(*_range(), scope=_sid())
     o = io.StringIO()
     w = csv.writer(o)
     w.writerow(["التاريخ", "المعلم", "المادة", "الصف", "الدخول", "الخروج", "المدة (دقيقة)",
@@ -1958,15 +2276,17 @@ def _absence_day():
     return (request.args.get("date") or date.today().isoformat()).strip()
 
 
-def _absence_data(day):
-    sessions = q("SELECT x.id, x.att_date, x.class_name, x.checkin_time, x.checkout_time, "
+def _absence_data(day, scope=None):
+    p = {"d": day}
+    sessions = q("SELECT x.id, x.att_date, x.class_name, x.checkin_time, x.checkout_time, x.school_id, "
                  "t.name AS teacher_name, sb.name AS subject_name "
                  "FROM nfc_sessions x JOIN nfc_teachers t ON t.id=x.teacher_id "
                  "JOIN nfc_subjects sb ON sb.id=x.subject_id "
-                 "WHERE x.att_date=:d ORDER BY x.checkin_time, x.class_name", d=day)
+                 "WHERE x.att_date=:d" + _and("x.school_id", scope, p)
+                 + " ORDER BY x.checkin_time, x.class_name", **p)
     for s in sessions:
         students = q("SELECT id, name FROM nfc_students WHERE COALESCE(active,1)=1 "
-                     "AND class_name=:c ORDER BY name", c=s["class_name"])
+                     "AND class_name=:c AND (school_id=:s OR (school_id IS NULL AND :s IS NULL)) ORDER BY name", c=s["class_name"], s=s["school_id"])
         present = {r["student_id"] for r in q(
             "SELECT student_id FROM nfc_attendance WHERE session_id=:i", i=s["id"])}
         s["absent"] = [{"id": st["id"], "name": st["name"]} for st in students if st["id"] not in present]
@@ -1979,7 +2299,7 @@ def _absence_data(day):
 @bp.get("/api/report/absence")
 def report_absence():
     day = _absence_day()
-    return jsonify(sessions=_absence_data(day), date=day)
+    return jsonify(sessions=_absence_data(day, _sid()), date=day)
 
 
 @bp.get("/api/report/absence.csv")
@@ -1988,7 +2308,7 @@ def report_absence_csv():
     o = io.StringIO()
     w = csv.writer(o)
     w.writerow(["التاريخ", "وقت الحصة", "المعلم", "المادة", "الصف", "الطالب الغائب"])
-    for s in _absence_data(day):
+    for s in _absence_data(day, _sid()):
         for absent in s["absent"]:
             w.writerow([s["att_date"], s["checkin_time"], s["teacher_name"],
                         s["subject_name"], s["class_name"], absent["name"]])

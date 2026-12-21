@@ -23,8 +23,8 @@ def push(uid, reader_key="", kind="scan", **extra):
         del _events[:-200]
 
 
-def publish(uid, reader_key, result, held=False):
-    push(uid, reader_key, kind="result", result=result, held=held)
+def publish(uid, reader_key, result, held=False, school_id=None):
+    push(uid, reader_key, kind="result", result=result, held=held, school_id=school_id)
 
 
 def seq():
