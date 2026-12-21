@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="assets/css/styles.css">
     <link rel="stylesheet" href="assets/css/enhanced.css">
     <link rel="stylesheet" href="assets/css/design-system.css">
+    <link rel="stylesheet" href="assets/css/admin-schools-mobile.css">
     <script src="assets/vendor/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -127,7 +128,8 @@
             <button id="exportSchoolsBtn" class="export-btn">
                 <i class="fas fa-file-export"></i> تصدير قائمة المدارس
             </button>
-            <table class="table-admin table-enhanced">
+            <div class="schools-table-wrap">
+            <table class="table-admin table-enhanced" id="schoolsTable">
                 <thead>
                     <tr>
                         <th class="th-admin">#</th>
@@ -144,6 +146,7 @@
                 </thead>
                 <tbody id="schoolsTableBody"></tbody>
             </table>
+            </div>
         </section>
     </main>
 
