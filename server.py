@@ -378,6 +378,11 @@ def ensure_resource_scope(kind, resource_id):
     role = current_user.get('role')
 
     if role == 'student':
+        # الطالب يقرأ السنوات الدراسية ومعدلات مدرسته فقط (الأدوار تمنعه من الإدارة)
+        if kind == 'school':
+            row = _fetch_one('SELECT school_id FROM students WHERE id = %s', (current_user.get('id'),))
+            if row and int(row['school_id']) == int(resource_id):
+                return None
         # Students may only address themselves
         if kind != 'student' or int(current_user.get('id')) != int(resource_id):
             return _scope_denied()
@@ -1123,7 +1128,8 @@ def student_login():
 
     student = _fetch_one(
         '''SELECT s.id, s.school_id, s.full_name, s.student_code, s.grade, s.branch,
-                  s.room, s.password_hash, s.status, sch.name AS school_name,
+                  s.room, s.password_hash, s.status, s.detailed_scores, s.daily_attendance,
+                  sch.name AS school_name,
                   sch.is_suspended AS school_suspended
            FROM students s
            JOIN schools sch ON s.school_id = sch.id
@@ -1167,7 +1173,7 @@ def student_login():
         'exp': datetime.datetime.utcnow() + datetime.timedelta(hours=24)
     }, JWT_SECRET, algorithm='HS256')
 
-    return jsonify({
+    resp = jsonify({
         'success': True,
         'token': token,
         'student': {
@@ -1179,8 +1185,14 @@ def student_login():
             'grade': student['grade'],
             'branch': student['branch'],
             'room': student['room'],
+            'detailed_scores': student.get('detailed_scores') or '{}',
+            'daily_attendance': student.get('daily_attendance') or '{}',
         }
     })
+    # بدون هذه الجلسة ترفض الخادم طلبات الدرجات والحضور من صفحة الطالب (401)
+    resp.set_cookie('eduflow_token', token, max_age=24 * 3600, httponly=True,
+                    samesite='Lax', path='/', secure=request.is_secure)
+    return resp
 
 @app.route('/api/schools', methods=['GET'])
 @roles_required('admin')
@@ -3557,7 +3569,7 @@ def cleanup_orphaned_data():
 # ============================================================================
 
 @app.route('/api/school/<int:school_id>/academic-years', methods=['GET'])
-@roles_required('admin', 'school')
+@roles_required('admin', 'school', 'student')
 @scoped
 def get_academic_years(school_id):
     """Get all academic years (now returns system-wide years for all schools)"""
