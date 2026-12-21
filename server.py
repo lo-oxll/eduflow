@@ -1,6 +1,7 @@
 import os
 import sys
 import datetime
+import time
 import decimal
 import secrets
 import jwt
@@ -4441,6 +4442,34 @@ def get_class_insights(teacher_id):
 def serve_upload(filename):
     """Serve uploaded files to authenticated users only."""
     return send_from_directory(UPLOADS_DIR, filename)
+
+# ---- عدّاد الزوار ----
+@app.route('/api/public/visit', methods=['POST'])
+def record_visit():
+    visitor_id = str((request.get_json(silent=True) or {}).get('id') or '')
+    if not (8 <= len(visitor_id) <= 40 and visitor_id.isascii() and visitor_id.isalnum()):
+        return jsonify({'success': False}), 400
+    conn = get_mysql_pool().get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            'INSERT INTO site_visitors (visitor_id, last_seen) VALUES (%s, %s) '
+            'ON CONFLICT (visitor_id) DO UPDATE SET last_seen = EXCLUDED.last_seen',
+            (visitor_id, int(time.time())))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
+@app.route('/api/admin/visitors', methods=['GET'])
+@roles_required('admin')
+def visitor_stats():
+    total = _fetch_one('SELECT COUNT(*) AS c FROM site_visitors', ())
+    # "حالياً" = أرسل نبضة خلال آخر دقيقتين
+    online = _fetch_one('SELECT COUNT(*) AS c FROM site_visitors WHERE last_seen >= %s', (int(time.time()) - 120,))
+    return jsonify({'success': True, 'total': total['c'], 'online': online['c']})
+
 
 if __name__ == '__main__':
     # Development entrypoint only. Production uses gunicorn/wsgi (see Dockerfile).
