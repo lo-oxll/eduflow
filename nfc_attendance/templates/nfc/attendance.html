@@ -10,6 +10,7 @@
   <div class="kiosk-brand"><b>حضور البطاقات</b><span id="rs" class="badge">…</span></div>
 </header>
 <main class="kiosk-main">
+  {% if kiosk_hint %}<div class="note" role="alert">{{ kiosk_hint }}</div>{% endif %}
   <div id="res" class="big" role="status" aria-live="polite">
     <div class="status">تسجيل</div>
     <div class="note">قرّب البطاقة من القارئ…</div>

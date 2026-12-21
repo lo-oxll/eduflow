@@ -21,6 +21,7 @@
     {% endif %}
     {% if nfc_teacher %}<a href="{{ url_for('nfc.my_class_page') }}">حضور صفي</a>{% endif %}
   </nav>
+  {% if nfc_picker %}<select id="schoolPick" aria-label="المدرسة" style="max-width:220px"><option value="">كل المدارس</option></select>{% endif %}
   {% if nfc_sso %}<a class="hlink" href="/">بوابة EduFlow</a>{% endif %}
   <span id="rs" class="badge">…</span>
   {% if nfc_user %}
