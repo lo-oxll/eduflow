@@ -262,7 +262,7 @@ document.getElementById('teacherLoginForm')?.addEventListener('submit', async fu
 // Load current academic year
 async function loadCurrentAcademicYear() {
     try {
-        const response = await fetch('/api/academic-year/current');
+        const response = await fetch('/api/academic-year/current', { headers: getAuthHeaders() });
         const result = await response.json();
         
         if (result.success) {
@@ -677,7 +677,11 @@ function renderGradesTable(students, subjectName) {
 
 // Save student grades
 async function saveStudentGrades(studentId, subjectName) {
-    if (!currentAcademicYear || !currentTeacher) return;
+    if (!currentAcademicYear) await loadCurrentAcademicYear();
+    if (!currentAcademicYear || !currentTeacher) {
+        showNotification('انتهت الجلسة، سجّل الخروج ثم ادخل من جديد', 'error');
+        return;
+    }
     
     const studentGrades = currentSubjectGrades[subjectName]?.[studentId];
     if (!studentGrades) {
