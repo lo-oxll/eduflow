@@ -215,6 +215,7 @@
         <div class="form-group">
           <label for="studentPassword">كلمة المرور</label>
           <input type="password" id="studentPassword" class="form-control" autocomplete="current-password">
+          <small style="display:block;margin-top:4px">أول دخول؟ اكتب رمزاً سرياً من اختيارك (6 خانات على الأقل) وسيصبح رمز حسابك.</small>
         </div>
         <button type="submit" class="btn btn-primary" style="width: 100%">دخول</button>
       </form>
@@ -234,6 +235,7 @@
         <div class="form-group">
           <label for="teacherPassword">كلمة المرور</label>
           <input type="password" id="teacherPassword" class="form-control" autocomplete="current-password">
+          <small style="display:block;margin-top:4px">أول دخول؟ اكتب رمزاً سرياً من اختيارك (6 خانات على الأقل) وسيصبح رمز حسابك.</small>
         </div>
         <button type="submit" class="btn btn-primary" style="width: 100%">دخول</button>
       </form>
@@ -332,7 +334,7 @@
         
         if (!response.ok) {
           const errorResult = await response.json();
-          throw new Error(errorResult.error || 'فشل تسجيل الدخول');
+          throw new Error(errorResult.error_ar || errorResult.error || 'فشل تسجيل الدخول');
         }
         
         const result = await response.json();
@@ -368,7 +370,7 @@
         
         if (!response.ok) {
           const errorResult = await response.json();
-          throw new Error(errorResult.error || 'فشل تسجيل الدخول');
+          throw new Error(errorResult.error_ar || errorResult.error || 'فشل تسجيل الدخول');
         }
         
         const result = await response.json();
@@ -404,7 +406,7 @@
         
         if (!response.ok) {
           const errorResult = await response.json();
-          throw new Error(errorResult.error || 'فشل تسجيل الدخول');
+          throw new Error(errorResult.error_ar || errorResult.error || 'فشل تسجيل الدخول');
         }
         
         const result = await response.json();

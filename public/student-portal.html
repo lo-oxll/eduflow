@@ -43,7 +43,8 @@
             </div>
             <div class="form-group-student">
                 <label for="studentPassword">كلمة المرور</label>
-                <input type="password" id="studentPassword" placeholder="أدخل كلمة المرور (إن وجدت)" class="form-control form-input" autocomplete="current-password">
+                <input type="password" id="studentPassword" placeholder="رمزك السري" class="form-control form-input" autocomplete="current-password">
+                <small style="display:block;margin-top:4px">أول دخول؟ اكتب رمزاً سرياً من اختيارك (6 خانات على الأقل) وسيصبح رمز حسابك.</small>
             </div>
             <button type="submit" class="btn-primary-student btn-primary">دخول</button>
         </form>
@@ -913,8 +914,9 @@
             });
             const data = await res.json();
             if (data.error) {
-                toastManager.showError(data.error);
+                toastManager.showError(data.error_ar || data.error);
             } else {
+                if (data.token) localStorage.setItem('token', data.token);
                 currentStudent = data.student;
                 localStorage.setItem('student', JSON.stringify(currentStudent));
                 document.getElementById('loginSection').style.display = 'none';
