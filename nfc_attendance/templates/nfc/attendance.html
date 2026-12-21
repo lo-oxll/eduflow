@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/assets/js/viewport.js"></script>
 <title>تسجيل الحضور</title>
 <link rel="stylesheet" href="{{ url_for('nfc.static', filename='nfc.css') }}?v=2">
 </head>
@@ -10,6 +10,7 @@
   <div class="kiosk-brand"><b>حضور البطاقات</b><span id="rs" class="badge">…</span></div>
 </header>
 <main class="kiosk-main">
+  {% if request.args.get('class') %}<div class="note">الصف: {{ request.args.get('class') }} — المادة: {{ request.args.get('subject') }} — القاعة: {{ request.args.get('room') }}</div>{% endif %}
   {% if kiosk_hint %}<div class="note" role="alert">{{ kiosk_hint }}</div>{% endif %}
   <div id="res" class="big" role="status" aria-live="polite">
     <div class="status">تسجيل</div>
