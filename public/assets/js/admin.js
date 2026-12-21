@@ -129,19 +129,19 @@ function renderSchoolsTable() {
 
     tbody.innerHTML = schools.map((school, index) => `
         <tr data-id="${school.id}">
-            <td>${index + 1}</td>
-            <td>
+            <td data-label="#">${index + 1}</td>
+            <td data-label="الاسم">
                 <input type="text" class="edit-name" value="${school.name || ''}" 
                        onchange="updateSchoolField(${school.id}, 'name', this.value)">
             </td>
-            <td><code class="code-btn" onclick="copyToClipboard('${school.code}')">${school.code || ''}</code></td>
-            <td>
+            <td data-label="الرمز"><code class="code-btn" onclick="copyToClipboard('${school.code}')">${school.code || ''}</code></td>
+            <td data-label="نوع الدراسة">
                 <select class="edit-study-type" onchange="updateSchoolField(${school.id}, 'study_type', this.value)">
                     <option value="صباحي" ${school.study_type === 'صباحي' ? 'selected' : ''}>صباحي</option>
                     <option value="مسائي" ${school.study_type === 'مسائي' ? 'selected' : ''}>مسائي</option>
                 </select>
             </td>
-            <td>
+            <td data-label="المرحلة">
                 <select class="edit-stage" onchange="updateSchoolStage(${school.id}, this.value)">
                     <option value="ابتدائي" ${school.level === 'ابتدائي' ? 'selected' : ''}>ابتدائي</option>
                     <option value="متوسط" ${school.level === 'متوسطة' ? 'selected' : ''}>متوسط</option>
@@ -149,24 +149,24 @@ function renderSchoolsTable() {
                     <option value="إعدادي" ${school.level === 'إعدادية' ? 'selected' : ''}>إعدادي</option>
                 </select>
             </td>
-            <td>
+            <td data-label="النوع">
                 <select class="edit-gender-type" onchange="updateSchoolField(${school.id}, 'gender_type', this.value)">
                     <option value="بنين" ${school.gender_type === 'بنين' ? 'selected' : ''}>بنين</option>
                     <option value="بنات" ${school.gender_type === 'بنات' ? 'selected' : ''}>بنات</option>
                     <option value="مختلطة" ${school.gender_type === 'مختلطة' ? 'selected' : ''}>مختلطة</option>
                 </select>
             </td>
-            <td>
+            <td data-label="المستويات">
                 <button class="action-btn btn-info" onclick="openGradeLevelsModal(${school.id}, '${school.name}')" title="إدارة المستويات">
                     <i class="fas fa-layer-group"></i>
                 </button>
             </td>
-            <td style="text-align:center;">
+            <td style="text-align:center;" data-label="بطاقات NFC">
                 <input type="checkbox" class="nfc-toggle" ${school.nfc_enabled ? 'checked' : ''}
                        onchange="toggleSchoolNfc(${school.id}, this)"
                        aria-label="تفعيل بطاقات NFC لمدرسة ${escapeHtmlPw(school.name || '')}">
             </td>
-            <td class="pw-cell">
+            <td class="pw-cell" data-label="كلمة المرور">
                 <div class="pw-current" id="pwcur-${school.id}" dir="ltr" style="margin-bottom:4px;font-family:monospace;cursor:pointer" title="اضغط للنسخ" onclick="copySchoolPassword(${school.id})">${schoolPasswords[school.id] ? escapeHtmlPw(schoolPasswords[school.id]) : '<span style="color:#888;font-family:inherit">—</span>'}</div>
                 <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
                     <input type="text" id="pw-${school.id}" dir="ltr" autocomplete="off" spellcheck="false"
@@ -180,7 +180,7 @@ function renderSchoolsTable() {
                 </div>
                 <div id="pwres-${school.id}" class="pw-result"></div>
             </td>
-            <td>
+            <td data-label="الإجراءات">
                 <button class="action-btn btn-save" onclick="saveSchool(${school.id})">
                     <i class="fas fa-save"></i>
                 </button>
