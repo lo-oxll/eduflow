@@ -1,0 +1,55 @@
+/* جدول المدارس في لوحة المدير: بطاقات عمودية على الجوال (تمرير عمودي بلا قلب الجهاز)،
+   وجدول عادي مع تمرير أفقي احتياطي على الشاشات المتوسطة */
+.schools-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.schools-table-wrap #schoolsTable { min-width: 980px; }
+
+@media (max-width: 900px) {
+  .schools-table-wrap { overflow: visible; }
+  .schools-table-wrap #schoolsTable,
+  .schools-table-wrap #schoolsTable tbody { display: block !important; width: 100% !important; min-width: 0 !important; }
+  .schools-table-wrap #schoolsTable thead { display: none !important; }
+
+  .schools-table-wrap #schoolsTable tr[data-id] {
+    display: block !important;
+    margin: 0 0 1rem;
+    padding: .35rem .9rem;
+    background: #fff;
+    border: 1px solid #dbe4f0;
+    border-radius: 16px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, .06);
+  }
+  .schools-table-wrap #schoolsTable td {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    width: auto !important;
+    padding: .65rem 0 !important;
+    border: 0 !important;
+    border-bottom: 1px dashed #e5ebf5 !important;
+    text-align: right;
+  }
+  .schools-table-wrap #schoolsTable td:last-child { border-bottom: 0 !important; }
+  .schools-table-wrap #schoolsTable td::before {
+    content: attr(data-label);
+    flex: 0 0 5.2rem;
+    font-weight: 700;
+    font-size: .85rem;
+    color: #475569;
+  }
+  .schools-table-wrap #schoolsTable td[data-label="#"] { display: none !important; }
+
+  .schools-table-wrap #schoolsTable td > input[type="text"],
+  .schools-table-wrap #schoolsTable td > select { flex: 1 1 auto; min-width: 0; width: 100%; }
+  .schools-table-wrap #schoolsTable td > code { flex: 1 1 auto; text-align: center; }
+
+  /* خلايا مركّبة: العنوان فوق والمحتوى بعرض كامل */
+  .schools-table-wrap #schoolsTable td.pw-cell { flex-direction: column; align-items: stretch; }
+  .schools-table-wrap #schoolsTable td.pw-cell::before { flex: none; }
+  .schools-table-wrap #schoolsTable td.pw-cell input[type="text"] { flex: 1 1 8rem; width: auto !important; min-width: 0; }
+  .schools-table-wrap #schoolsTable td[data-label="الإجراءات"] { justify-content: flex-start; flex-wrap: wrap; }
+  .schools-table-wrap #schoolsTable td[data-label="الإجراءات"]::before { flex: 0 0 100%; }
+
+  .schools-table-wrap #schoolsTable .nfc-toggle { width: 1.5rem; height: 1.5rem; }
+  .schools-table-wrap #schoolsTable .action-btn { min-width: 44px; min-height: 44px; }
+}
