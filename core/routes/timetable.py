@@ -978,6 +978,10 @@ def sync_nfc():
     conn = _conn()
     try:
         cur = conn.cursor(dictionary=True)
+        cur.execute('SELECT nfc_enabled FROM schools WHERE id=%s', (sid,))
+        flag = cur.fetchone()
+        if not flag or not flag.get('nfc_enabled'):
+            return _err('ميزة بطاقات NFC غير مفعّلة لهذه المدرسة', 403)
         st = _load_settings(cur, sid)
         times = {p['n']: p for p in st['periods']}
         slots = _all(cur, _SLOT_SQL, (sid,))
@@ -989,8 +993,9 @@ def sync_nfc():
     for sl in slots:
         sub = subj.get(sl['subject_id'])
         t = nq('SELECT id FROM nfc_teachers WHERE external_ref=:r LIMIT 1', r=f"eduflow:t:{sid}:{sl['teacher_id']}")
-        s = sub and nq("SELECT id FROM nfc_subjects WHERE name=:n AND COALESCE(class_name,'')=:c LIMIT 1",
-                       n=(sub['name'] or '').strip(), c=(sub['grade_level'] or '').strip())
+        s = sub and nq("SELECT id FROM nfc_subjects WHERE name=:n AND COALESCE(class_name,'')=:c "
+                       "AND school_id=:sc LIMIT 1",
+                       n=(sub['name'] or '').strip(), c=(sub['grade_level'] or '').strip(), sc=sid)
         if not t or not s:
             continue
         pairs.add((t[0]['id'], s[0]['id']))
