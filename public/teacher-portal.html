@@ -478,7 +478,7 @@
                 <a class="btn-logout" style="text-decoration:none" href="/timetable.html?as=teacher">
                     <i class="fas fa-calendar-alt"></i> جدولي وحضور الحصص
                 </a>
-                <a class="btn-logout" style="text-decoration:none" href="/nfc/my-class">
+                <a class="btn-logout" id="nfcMyClassLink" style="text-decoration:none;display:none" href="/nfc/my-class">
                     <i class="fas fa-id-card"></i> حضور صفي
                 </a>
                 <button class="btn-logout" onclick="logoutTeacher()">
@@ -673,10 +673,25 @@
         </div>
     </div>
     
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="assets/vendor/chart.umd.js"></script>
     <script src="assets/js/teacher.js"></script>
     <script src="assets/js/teacher-portal-enhanced.js"></script>
     <script src="assets/js/teacher-recommendations.js"></script>
+<script>
+(function () {
+    // «حضور صفي» يظهر فقط إذا فعّل مدير النظام بطاقات NFC لمدرسة المعلم
+    try {
+        const teacher = JSON.parse(localStorage.getItem('teacher') || 'null');
+        const token = localStorage.getItem('teacher_token');
+        if (!teacher || !teacher.school_id || !token) return;
+        fetch('/api/school/' + encodeURIComponent(teacher.school_id) + '/features',
+              { headers: { 'Authorization': 'Bearer ' + token } })
+            .then(r => r.ok ? r.json() : null)
+            .then(d => { if (d && d.nfc_enabled) document.getElementById('nfcMyClassLink').style.display = ''; })
+            .catch(() => {});
+    } catch (e) { /* يبقى الرابط مخفياً */ }
+})();
+</script>
 <script src="assets/js/change-password.js" data-role="teacher"></script>
 </body>
 </html>

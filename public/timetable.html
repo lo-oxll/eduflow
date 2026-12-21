@@ -73,7 +73,7 @@ th{background:var(--soft)}
         <label style="display:flex;gap:.3rem;align-items:center;margin:0"><input type="checkbox" id="keepLocked" checked> الإبقاء على الحصص المثبّتة</label>
         <button class="b g" id="clearBtn"><i class="fas fa-trash"></i> مسح الجدول</button>
         <button class="b g" onclick="window.print()"><i class="fas fa-print"></i> طباعة</button>
-        <button class="b ok" id="nfcBtn" title="ينسخ الجدول إلى وحدة حضور البطاقات"><i class="fas fa-id-card"></i> ربط مع حضور البطاقات</button>
+        <button class="b ok" id="nfcBtn" style="display:none" title="ينسخ الجدول إلى وحدة حضور البطاقات"><i class="fas fa-id-card"></i> ربط مع حضور البطاقات</button>
       </div>
       <div id="genMsg"></div>
     </div>
@@ -232,7 +232,20 @@ function showTab(k){
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.k === k));
   ({grid:initGrid, req:initReq, set:initSet, att:initAtt, my:initMy})[k]();
 }
+// زر «ربط مع حضور البطاقات» يظهر فقط للمدرسة التي فعّل لها مدير النظام NFC
+async function applyNfcFeature(){
+  const btn = $('nfcBtn'); if (!btn) return;
+  btn.style.display = 'none';
+  const sid = ROLE === 'admin' ? schoolId : (me && me.role === 'school' ? me.id : null);
+  if (!sid) return;
+  try {
+    const r = await fetch('/api/school/' + encodeURIComponent(sid) + '/features', {headers: {'Authorization': 'Bearer ' + token}});
+    const j = r.ok ? await r.json() : null;
+    if (j && j.nfc_enabled) btn.style.display = '';
+  } catch (e) { /* يبقى مخفياً */ }
+}
 function buildTabs(){
+  applyNfcFeature();
   const list = ROLE === 'teacher' ? TABS_TEACHER : TABS_ADMIN;
   $('tabs').innerHTML = list.map(([k,t,i]) => `<div class="tab" data-k="${k}"><i class="fas ${i}"></i> ${t}</div>`).join('');
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => showTab(t.dataset.k));
