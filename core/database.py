@@ -688,9 +688,17 @@ def create_tables():
           is_suspended INT DEFAULT 0,
           suspended_at TIMESTAMP NULL,
           suspended_reason TEXT NULL,
+          nfc_enabled INT DEFAULT 0,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )''')
+
+        # ميزة بطاقات NFC والقارئات تُفعَّل لكل مدرسة على حدة (الافتراضي: معطّلة)
+        try:
+            cursor.execute("ALTER TABLE schools ADD COLUMN nfc_enabled INT DEFAULT 0")
+        except Exception as e:
+            if 'duplicate column' not in str(e).lower() and 'already exists' not in str(e).lower():
+                print(f"[INFO] schools.nfc_enabled: {e}")
 
         try:
             cursor.execute("ALTER TABLE schools ADD COLUMN password_hash VARCHAR(255) NULL")
