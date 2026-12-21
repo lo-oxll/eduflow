@@ -1270,7 +1270,9 @@
         function logout() {
             if (confirm('هل أنت متأكد من تسجيل الخروج؟')) {
                 localStorage.removeItem('student');
-                window.location.href = '/index.html';
+                fetch('/api/eduflow/logout', { method: 'POST', credentials: 'same-origin' })
+                    .catch(() => {})
+                    .then(() => { window.location.href = '/index.html'; });
             }
         }
 
@@ -1287,6 +1289,12 @@
 
             try {
                 const response = await fetch(`/api/school/${currentStudent.school_id}/academic-years`);
+                if (response.status === 401) {
+                    // انتهت الجلسة: أعد تسجيل الدخول بدل عرض صفحة فارغة
+                    localStorage.removeItem('student');
+                    location.reload();
+                    return;
+                }
                 const result = await response.json();
 
                 if (result.success && result.academic_years && result.academic_years.length > 0) {
@@ -1331,6 +1339,8 @@
                 if (result.success && result.raw_grades && result.raw_grades.length > 0) {
                     // Store grades for display
                     currentStudent.gradesFromAPI = result.raw_grades;
+                    // المعدل والتنبؤ يقرآن من detailed_scores
+                    currentStudent.detailed_scores = JSON.stringify(result.grades);
                 }
             } catch (error) {
                 console.error('Error loading current year grades:', error);
