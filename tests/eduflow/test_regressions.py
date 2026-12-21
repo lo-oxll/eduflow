@@ -103,11 +103,19 @@ class TestGradesPayloadValidation:
 
 
 class TestContentSecurityPolicy:
-    def test_csp_allows_the_cdn_libraries_the_dashboards_load(self, client):
+    def test_dashboards_load_chartjs_and_xlsx_from_same_origin(self, client):
+        # CSP لا يسمح بنصوص CDN، لذا تُحمَّل Chart.js وSheetJS من assets/vendor (وإلا تتعطل الرسوم والتصدير)
         csp = client.get("/health").headers["Content-Security-Policy"]
         script_src = next(p for p in csp.split(";") if p.strip().startswith("script-src"))
-        assert "https://cdn.jsdelivr.net" in script_src   # Chart.js
-        assert "https://cdn.sheetjs.com" in script_src    # XLSX import/export
+        assert "cdn.jsdelivr.net" not in script_src and "cdn.sheetjs.com" not in script_src
+        for page, libs in (("school-dashboard.html", ("chart.umd.js", "xlsx.full.min.js")),
+                           ("teacher-portal.html", ("chart.umd.js",)),
+                           ("admin-dashboard.html", ("xlsx.full.min.js",))):
+            html = client.get("/" + page).get_data(as_text=True)
+            assert "https://cdn.jsdelivr.net" not in html and "https://cdn.sheetjs.com" not in html
+            for lib in libs:
+                assert "assets/vendor/" + lib in html
+                assert client.get("/assets/vendor/" + lib).status_code == 200
 
 
 class TestStoredXssDefence:
