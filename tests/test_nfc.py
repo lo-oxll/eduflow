@@ -61,8 +61,8 @@ def world(app):
                         n=n, c=cls)[0]["id"]
             nfc._link(sid, uid)
             ids[uid] = sid
-        nfc.q("INSERT INTO nfc_readers VALUES ('R1','أ','قاعة 1')")
-        nfc.q("INSERT INTO nfc_readers VALUES ('R2','ب','قاعة 2')")
+        nfc.q("INSERT INTO nfc_readers (reader_key,class_name,label) VALUES ('R1','أ','قاعة 1')")
+        nfc.q("INSERT INTO nfc_readers (reader_key,class_name,label) VALUES ('R2','ب','قاعة 2')")
     return {"sub": sub, "t": t, "ids": ids}
 
 
