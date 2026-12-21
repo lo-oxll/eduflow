@@ -1363,6 +1363,13 @@ def create_tables():
           FOREIGN KEY(plan_id) REFERENCES plans(id)
         )''')
 
+        cursor.execute('''CREATE TABLE IF NOT EXISTS site_visitors (
+          id SERIAL PRIMARY KEY,
+          visitor_id VARCHAR(40) UNIQUE NOT NULL,
+          last_seen BIGINT NOT NULL,
+          first_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )''')
+
         cursor.execute('''CREATE TABLE IF NOT EXISTS school_applications (
           id SERIAL PRIMARY KEY,
           school_name VARCHAR(255) NOT NULL,
