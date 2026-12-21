@@ -5184,21 +5184,45 @@ async function showPerformanceAnalytics() {
         gradeSelect.appendChild(option);
     });
 
-    // المواد: التي لها درجات مسجلة فعلاً، مع مواد المدرسة
+    populateAnalyticsSubjects();
+    loadPerformanceAnalytics();
+    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// المواد المعروضة = مواد الصف المختار فقط (بدون صف: كل المواد)
+function populateAnalyticsSubjects() {
+    const selectedGrade = document.getElementById('analyticsGradeLevel').value;
     const subjectSelect = document.getElementById('analyticsSubject');
     subjectSelect.innerHTML = '<option value="">جميع المواد</option>';
-    const names = new Set(subjects.map(subject => subject.name));
-    Object.values(performanceData.grades).forEach(bySubject => Object.keys(bySubject).forEach(n => names.add(n)));
-    [...names].filter(Boolean).forEach(name => {
+    const names = new Set();
+    if (!selectedGrade) {
+        subjects.forEach(subject => names.add(subject.name));
+        Object.values(performanceData.grades).forEach(bySubject => Object.keys(bySubject).forEach(n => names.add(n)));
+    } else {
+        // الطالب يُخزَّن صفّه «المرحلة - الصف» بينما المادة تُخزَّن باسم الصف فقط (أو عامة)
+        const gradeName = selectedGrade.split(' - ').pop().trim();
+        subjects.forEach(subject => {
+            const gl = (subject.grade_level || '').trim();
+            if (!gl || gl === 'عامة' || gl === gradeName || gl === selectedGrade) names.add(subject.name);
+        });
+        // مواد سُجّلت لها درجات فعلاً لطلاب هذا الصف
+        students.filter(student => student.grade === selectedGrade).forEach(student => {
+            Object.keys(analyticsGradesOf(student)).forEach(n => names.add(n));
+        });
+    }
+    [...names].filter(Boolean).sort((a, b) => a.localeCompare(b, 'ar')).forEach(name => {
         const option = document.createElement('option');
         option.value = name;
         option.textContent = name;
         subjectSelect.appendChild(option);
     });
-
-    loadPerformanceAnalytics();
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+
+function onAnalyticsGradeChange() {
+    populateAnalyticsSubjects();   // يعيد المادة إلى «جميع المواد» فلا تبقى مادة من صف آخر
+    loadPerformanceAnalytics();
+}
+window.onAnalyticsGradeChange = onAnalyticsGradeChange;
 
 function fillAnalyticsList(listId, items, emptyText) {
     const list = document.getElementById(listId);
