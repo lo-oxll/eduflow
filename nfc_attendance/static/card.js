@@ -63,8 +63,9 @@
     x.fillStyle = NAVY; text(x, student.name || '', W / 2, 542, W - 100, 34, 'bold');
     return c;
   }
-  function build(img, yr) {
-    var doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: [MM_W, MM_H] });
+  function build(img, yr, into) {
+    var doc = into || new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: [MM_W, MM_H] });
+    if (into) doc.addPage([MM_W, MM_H], 'landscape');
     doc.addImage(front(img, yr).toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, MM_W, MM_H);
     doc.addPage([MM_W, MM_H], 'landscape');
     doc.addImage(back().toDataURL('image/png'), 'PNG', 0, 0, MM_W, MM_H);
@@ -99,6 +100,29 @@
       img.src = r.photo;
     }).catch(function (e) { console.error(e); showDialog('تعذّر جلب صورة الطالب، اخترها يدوياً'); });
   };
+  function load(src) {
+    return new Promise(function (ok, fail) {
+      var img = new Image();
+      img.onload = function () { ok(img); }; img.onerror = fail; img.src = src;
+    });
+  }
+  // ملف واحد لعدة طلاب (صفحتان لكل طالب)؛ من لا صورة له يُتخطّى ويُذكر اسمه
+  window.buildCards = async function (list, yr, progress) {
+    var doc = null, skipped = [];
+    for (var i = 0; i < list.length; i++) {
+      progress(i + 1, list.length);
+      var r = await api('/api/students/' + encodeURIComponent(list[i].id) + '/photo');
+      if (!r.photo) { skipped.push(list[i].name); continue; }
+      var img = await load(r.photo);
+      student = list[i];
+      $('#cardSchool').value = student.school_name || '';
+      doc = build(img, yr, doc);
+    }
+    if (doc) doc.save('qr-cards.pdf');
+    return skipped;
+  };
+  window.academicYear = year;
+
   $('#cardPhoto').addEventListener('change', function () {
     var f = this.files[0];
     photo = null; $('#cardMake').disabled = true; $('#cardMsg').textContent = '';
