@@ -9,9 +9,15 @@
 <header class="kiosk-head">
   <div class="kiosk-brand"><b>حضور البطاقات</b><span id="rs" class="badge">…</span></div>
 </header>
-<main class="kiosk-main">
+<main class="kiosk-main" style="flex-direction:column;gap:12px">
   {% if request.args.get('class') %}<div class="note">الصف: {{ request.args.get('class') }} — المادة: {{ request.args.get('subject') }} — القاعة: {{ request.args.get('room') }}</div>{% endif %}
   {% if kiosk_hint %}<div class="note" role="alert">{{ kiosk_hint }}</div>{% endif %}
+  <div class="row" role="group" aria-label="طريقة تسجيل الحضور" style="justify-content:center">
+    <button id="modeQr" type="button" aria-pressed="false">مسح QR</button>
+    <button id="modeNfc" type="button" aria-pressed="false">بطاقة NFC</button>
+  </div>
+  <div id="modeMsg" class="note" role="status">اختر طريقة التسجيل</div>
+  <video id="cam" playsinline muted hidden style="width:100%;max-width:420px;border-radius:12px;align-self:center;max-height:36vh;object-fit:cover"></video>
   <div id="res" class="big" role="status" aria-live="polite">
     <div class="status">تسجيل</div>
     <div class="note">قرّب البطاقة من القارئ…</div>
@@ -97,7 +103,7 @@ function idle(){clearTimeout(reset);reset=null;const r=$('#res');r.className='bi
 $('#res').onclick=async e=>{
   const b=e.target.closest('button[data-sub]');if(!b)return;
   b.disabled=true;
-  try{const r=await api('/api/attend',{method:'POST',body:{uid:b.dataset.uid,subject_id:+b.dataset.sub}});showResult(r,b.dataset.uid);}
+  try{const r=await api('/api/portal-scan',{method:'POST',body:{uid:b.dataset.uid,subject_id:+b.dataset.sub}});showResult(r,b.dataset.uid);}
   catch(err){beep(false);show('dup',statusHead(false)+note(esc(err.message)));}
 };
 onScan(s=>{
@@ -106,5 +112,7 @@ onScan(s=>{
   showResult(s.result,s.uid);
 });
 </script>
+<script src="{{ url_for('nfc.static', filename='jsqr.js') }}"></script>
+<script src="{{ url_for('nfc.static', filename='portal.js') }}?v=1"></script>
 </body>
 </html>
