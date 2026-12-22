@@ -1,0 +1,50 @@
+{% extends "nfc/base.html" %}
+{% block title %}كارتات QR{% endblock %}
+{% block body %}
+<section class="card"><h3>كارتات الطلاب (QR)</h3>
+  <p class="note">للحضور بمسح QR، ولا تحتاج إلى بطاقة NFC.</p>
+  <div class="row"><select id="cls" aria-label="الصف والشعبة"></select><input id="yr" aria-label="السنة الدراسية" maxlength="20" dir="ltr"><button id="all" type="button">طباعة الصف كاملاً</button></div>
+  <p id="msg" role="status">جارٍ التحميل…</p>
+  <div class="scroll"><table id="t"><thead><tr><th>الاسم</th><th>الصف</th><th></th></tr></thead><tbody></tbody></table></div>
+</section>
+<dialog id="cardDlg" aria-labelledby="cardTitle" style="width:min(420px,92vw)">
+  <h3 id="cardTitle">طباعة بطاقة الطالب</h3>
+  <p id="cardWho"></p>
+  <p><label>صورة الطالب<br><input id="cardPhoto" type="file" accept="image/*"></label></p>
+  <p><label>اسم المدرسة<br><input id="cardSchool" maxlength="80"></label></p>
+  <p><label>السنة الدراسية<br><input id="cardYear" maxlength="20" dir="ltr"></label></p>
+  <p id="cardMsg" role="alert"></p>
+  <div class="row"><button id="cardMake" type="button">تنزيل PDF</button><button id="cardCancel" type="button" class="ghost">إلغاء</button></div>
+</dialog>
+{% endblock %}
+{% block js %}
+<script src="{{ url_for('nfc.static', filename='qrcode.js') }}"></script>
+<script src="{{ url_for('nfc.static', filename='jspdf.min.js') }}"></script>
+<script src="{{ url_for('nfc.static', filename='card.js') }}?v=5"></script>
+<script nonce="{{ csp_nonce }}">
+let rows=[];
+const shown=()=>rows.filter(r=>!$('#cls').value||r.class_name===$('#cls').value);
+function render(){
+  const l=shown();
+  $('#t tbody').innerHTML=l.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.class_name||'—')}</td><td><button class="ghost" data-id="${esc(r.id)}">طباعة</button></td></tr>`).join('');
+  $('#msg').textContent=l.length?l.length+' طالب':'لا يوجد طلاب';
+  $('#all').disabled=!$('#cls').value||!l.length;
+}
+$('#cls').onchange=render;
+$('#t tbody').onclick=e=>{const b=e.target.closest('button');if(!b)return;const r=rows.find(x=>String(x.id)===b.dataset.id);$('#cardYear').value=$('#yr').value;openCard(r);};
+$('#all').onclick=async()=>{
+  const b=$('#all');b.disabled=true;
+  try{
+    const skipped=await buildCards(shown(),$('#yr').value.trim()||academicYear(),(i,n)=>$('#msg').textContent=`جارٍ التجهيز ${i} من ${n}`);
+    $('#msg').textContent=skipped.length?'بلا صورة (لم تُطبع): '+skipped.join('، '):'تم تنزيل الملف';
+  }catch(e){$('#msg').textContent='تعذّر إنشاء الملف: '+e.message;}
+  b.disabled=false;
+};
+$('#yr').value=academicYear();
+api('/api/students').then(d=>{
+  rows=d;
+  $('#cls').innerHTML='<option value="">كل الصفوف</option>'+[...new Set(d.map(r=>r.class_name).filter(Boolean))].map(c=>`<option>${esc(c)}</option>`).join('');
+  render();
+}).catch(e=>$('#msg').textContent=e.message);
+</script>
+{% endblock %}
