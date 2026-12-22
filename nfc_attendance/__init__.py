@@ -10,6 +10,7 @@ import csv
 import glob
 import hmac
 import io
+import base64
 import json
 import logging
 import os
@@ -169,6 +170,8 @@ reader_b TEXT, seconds INTEGER)",
             q(idx)
         except Exception:
             pass
+    # صور الطلاب للبطاقة، مفتاحها رقم الطالب في EduFlow (جدول إضافي لا يمسّ الموجود)
+    q("CREATE TABLE IF NOT EXISTS nfc_photos (ext_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT)")
     _migrate_timestamps()
     _backfill_school_ids()
     _seed_admin()
@@ -691,6 +694,49 @@ def _attendance_screen():
     resp = make_response(render_template("nfc/attendance.html", kiosk_hint=_kiosk_hint()))
     resp.headers["Permissions-Policy"] = "camera=(self), geolocation=(), microphone=()"
     return resp
+
+
+_PHOTO_PREFIX = "data:image/jpeg;base64,"
+
+
+def _photo_of(ext_id):
+    r = q("SELECT data FROM nfc_photos WHERE ext_id=:i", i=ext_id)
+    return r[0]["data"] if r else None
+
+
+@bp.route("/api/my-photo", methods=["GET", "POST"])
+def my_photo():
+    """الطالب يقرأ/يرفع صورته فقط؛ الهوية من التوكن لا من الطلب."""
+    u = _sso_user() or {}
+    if u.get("role") != "student":
+        return jsonify(error="للطلاب فقط"), 403
+    me = int(u["id"])
+    if request.method == "GET":
+        return jsonify(photo=_photo_of(me))
+    data = str(_json().get("photo") or "")
+    if len(data) > 300000 or not data.startswith(_PHOTO_PREFIX):
+        return jsonify(error="صورة غير صالحة"), 400
+    try:
+        raw = base64.b64decode(data[len(_PHOTO_PREFIX):], validate=True)
+    except ValueError:
+        return jsonify(error="صورة غير صالحة"), 400
+    if not (raw.startswith(b"\xff\xd8\xff") and raw.endswith(b"\xff\xd9")):
+        return jsonify(error="صورة غير صالحة"), 400
+    q("INSERT INTO nfc_photos (ext_id, data, updated_at) VALUES (:i,:d,:t) "
+      "ON CONFLICT (ext_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
+      i=me, d=data, t=_now())
+    return jsonify(ok=True)
+
+
+@bp.get("/api/students/<int:sid>/photo")
+def student_photo(sid):
+    school = _sid()
+    r = q("SELECT external_ref, school_id FROM nfc_students WHERE id=:i", i=sid)
+    if not r or (school is not None and r[0]["school_id"] != school):
+        return jsonify(error="الطالب غير موجود"), 404
+    p = str(r[0]["external_ref"] or "").split(":")
+    ok = len(p) == 3 and p[0] == "eduflow" and p[2].isdigit()
+    return jsonify(photo=_photo_of(int(p[2])) if ok else None)
 
 
 @bp.post("/api/portal-scan")
