@@ -20,7 +20,7 @@
 {% block js %}
 <script src="{{ url_for('nfc.static', filename='qrcode.js') }}"></script>
 <script src="{{ url_for('nfc.static', filename='jspdf.min.js') }}"></script>
-<script src="{{ url_for('nfc.static', filename='card.js') }}?v=5"></script>
+<script src="{{ url_for('nfc.static', filename='card.js') }}?v=6"></script>
 <script nonce="{{ csp_nonce }}">
 let rows=[];
 const shown=()=>rows.filter(r=>!$('#cls').value||r.class_name===$('#cls').value);
