@@ -687,9 +687,31 @@ def _kiosk_hint():
     return ""
 
 
+def _attendance_screen():
+    resp = make_response(render_template("nfc/attendance.html", kiosk_hint=_kiosk_hint()))
+    resp.headers["Permissions-Policy"] = "camera=(self), geolocation=(), microphone=()"
+    return resp
+
+
+@bp.post("/api/portal-scan")
+def portal_scan():
+    """مسحة من كاميرا/NFC جهاز مستخدم داخل (مدرسة أو معلم أو مدير)، مقيّدة بمدرسته."""
+    d = _json()
+    uid = str(d.get("uid") or "").strip().upper()
+    if not (4 <= len(uid) <= 32) or any(c not in "0123456789ABCDEF" for c in uid):
+        return jsonify(error="UID غير صالح"), 400
+    sc = _sid()
+    with _scan_lock:
+        found, school = _card_school(uid)
+        if found and sc is not None and school != sc:
+            return jsonify(error="هذه البطاقة تابعة لمدرسة أخرى"), 403
+        data, code = _process_scan(uid, "", d.get("subject_id"))
+    return jsonify(data), code
+
+
 @bp.get("/")
 def index():
-    return render_template("nfc/attendance.html", kiosk_hint=_kiosk_hint())
+    return _attendance_screen()
 
 
 @bp.route("/login", methods=["GET", "POST"])
@@ -793,7 +815,7 @@ def cards_page():
 
 @bp.get("/attendance")
 def attendance_page():
-    return render_template("nfc/attendance.html", kiosk_hint=_kiosk_hint())
+    return _attendance_screen()
 
 
 @bp.get("/phone")
