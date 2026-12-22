@@ -28,8 +28,8 @@
       x.drawImage(video, 0, 0);
       var d = x.getImageData(0, 0, frame.width, frame.height);
       var code = window.jsQR(d.data, d.width, d.height);
-      var m = code && /^EF:([0-9A-F]{4,32})$/.exec(code.data);
-      if (m) record(m[1]);
+      var m = code && /^(?:EF:([0-9A-F]{4,32})|(EFS:\d+\.[0-9A-F]{16}))$/.exec(code.data);
+      if (m) record(m[1] || m[2]);
     }
     timer = setTimeout(tick, 200);
   }
@@ -67,6 +67,13 @@
     rd.onreadingerror = function () { beep(false); msg.textContent = 'تعذّرت قراءة البطاقة'; };
     rd.scan({ signal: ctl.signal }).then(function () { msg.textContent = 'قرّب البطاقة من ظهر الهاتف'; })
       .catch(function (e) { if (e.name !== 'AbortError') msg.textContent = 'تعذّر تشغيل NFC، فعّله واسمح للموقع باستخدامه'; });
+  });
+  $('#lesson').addEventListener('click', function () {
+    var b = this; b.disabled = true;
+    api('/api/my/lesson', { method: 'POST', body: {} })
+      .then(function (r) { showResult(r, ''); })
+      .catch(function (e) { msg.textContent = e.message; })
+      .then(function () { b.disabled = false; });
   });
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible' && stream) { stop(); $('#modeQr').setAttribute('aria-pressed', 'false'); msg.textContent = 'اضغط QR لإعادة تشغيل الكاميرا'; }

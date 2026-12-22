@@ -20,30 +20,47 @@
     while (x.measureText(str).width > max && size > 16);
     x.fillText(str, px, py, max);
   }
-  function front(img, yr) {
+  var NAVY = '#0b1f3a', GOLD = '#c8a24a', GREY = '#6b7280';
+  function rounded(x, px, py, w, h, r) {
+    x.beginPath(); x.moveTo(px + r, py);
+    x.arcTo(px + w, py, px + w, py + h, r); x.arcTo(px + w, py + h, px, py + h, r);
+    x.arcTo(px, py + h, px, py, r); x.arcTo(px, py, px + w, py, r); x.closePath();
+  }
+  function frame(title, footer) {
     var c = page(), x = c.getContext('2d');
-    x.fillStyle = '#111'; x.fillRect(0, 0, W, 90);
     x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillStyle = '#fff'; text(x, $('#cardSchool').value.trim(), W / 2, 46, W - 80, 44, 'bold');
-    var bw = 330, bh = 430, bx = W - bw - 50, by = 140;
-    var s = Math.max(bw / img.width, bh / img.height);
-    var sw = bw / s, sh = bh / s;
+    x.fillStyle = NAVY; x.fillRect(0, 0, W, 118); x.fillRect(0, H - 58, W, 58);
+    x.fillStyle = GOLD; x.fillRect(0, 118, W, 8);
+    x.fillStyle = '#fff'; text(x, title, W / 2, 60, W - 100, 48, 'bold');
+    x.fillStyle = GOLD; text(x, footer, W / 2, H - 29, W - 100, 28, 'bold');
+    return c;
+  }
+  function front(img, yr) {
+    var c = frame($('#cardSchool').value.trim(), 'بطاقة طالب'), x = c.getContext('2d');
+    var bw = 290, bh = 378, bx = W - bw - 48, by = 160;
+    var s = Math.max(bw / img.width, bh / img.height), sw = bw / s, sh = bh / s;
+    x.save(); rounded(x, bx, by, bw, bh, 22); x.clip();
     x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, bx, by, bw, bh);
-    x.fillStyle = '#111'; x.textAlign = 'right';
-    var right = bx - 40, max = right - 40;
-    text(x, student.name || '', right, 220, max, 58, 'bold');
-    text(x, 'الصف: ' + (student.class_name || '—'), right, 360, max, 44, 'normal');
-    x.direction = 'rtl';
-    text(x, 'السنة الدراسية: ' + yr, right, 460, max, 40, 'normal');
+    x.restore();
+    rounded(x, bx, by, bw, bh, 22); x.lineWidth = 6; x.strokeStyle = GOLD; x.stroke();
+    var right = bx - 44, max = right - 48;
+    x.textAlign = 'right';
+    x.fillStyle = NAVY; text(x, student.name || '', right, 205, max, 56, 'bold');
+    x.fillStyle = GOLD; x.fillRect(right - 120, 252, 120, 6);
+    [['الصف والشعبة', student.class_name || '—', 305], ['السنة الدراسية', yr, 438]].forEach(function (f) {
+      x.fillStyle = GREY; text(x, f[0], right, f[2], max, 28, 'normal');
+      x.fillStyle = NAVY; text(x, f[1], right, f[2] + 52, max, 42, 'bold');
+    });
     return c;
   }
   function back() {
-    var c = page(), x = c.getContext('2d');
-    var q = qrcode(0, 'M'); q.addData('EF:' + student.uid); q.make();
-    var n = q.getModuleCount(), m = Math.floor(540 / n), size = m * n;
-    var ox = Math.round((W - size) / 2), oy = Math.round((H - size) / 2);
+    var c = frame($('#cardSchool').value.trim(), 'عند العثور على البطاقة تُسلَّم إلى إدارة المدرسة'), x = c.getContext('2d');
+    var q = qrcode(0, 'M'); q.addData(student.qr); q.make();
+    var n = q.getModuleCount(), m = Math.floor(350 / n), size = m * n;
+    var ox = Math.round((W - size) / 2), oy = 150;
     x.fillStyle = '#000';
     for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(ox + k * m, oy + r * m, m, m);
+    x.fillStyle = NAVY; text(x, student.name || '', W / 2, 542, W - 100, 34, 'bold');
     return c;
   }
   function build(img, yr) {

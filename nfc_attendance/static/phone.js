@@ -103,8 +103,8 @@
       x.drawImage(v, 0, 0);
       var d = x.getImageData(0, 0, frame.width, frame.height);
       var code = window.jsQR(d.data, d.width, d.height);
-      var m = code && /^EF:([0-9A-F]{4,32})$/.exec(code.data);
-      if (m) { accept(m[1]); }
+      var m = code && /^(?:EF:([0-9A-F]{4,32})|(EFS:\d+\.[0-9A-F]{16}))$/.exec(code.data);
+      if (m) { accept(m[1] || m[2]); }
     }
     scanT = setTimeout(tick, 200);
   }
