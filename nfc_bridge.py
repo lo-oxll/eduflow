@@ -69,7 +69,7 @@ def login_check():
                 return jsonify(error="طلب غير موثوق"), 403
             return "طلب غير موثوق", 403
         return None
-    if role == "teacher" and _is_teacher_path(request.path):
+    if role == "teacher" and (_is_teacher_path(request.path) or request.path == "/nfc/api/portal-scan"):
         if request.method not in ("GET", "HEAD", "OPTIONS") and not _same_origin():
             if request.path.startswith("/nfc/api/"):
                 return jsonify(error="طلب غير موثوق"), 403
