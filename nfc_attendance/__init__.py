@@ -882,6 +882,11 @@ def account_page():
     return render_template("nfc/account.html")
 
 
+@bp.get("/qr-cards")
+def qr_cards_page():
+    return render_template("nfc/qr_cards.html")
+
+
 @bp.get("/cards")
 def cards_page():
     return render_template("nfc/cards.html")
