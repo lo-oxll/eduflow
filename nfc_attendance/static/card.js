@@ -54,13 +54,33 @@
     return doc;
   }
 
+  function showDialog(note) {
+    $('#cardWho').textContent = student.name + ' — ' + (student.class_name || '');
+    $('#cardPhoto').value = ''; $('#cardMsg').textContent = note;
+    $('#cardMake').disabled = !photo;
+    if (!dlg.open) dlg.showModal();
+  }
+  function make() {
+    build(photo, $('#cardYear').value.trim()).save('card-' + student.id + '.pdf');
+  }
+  // صورة الطالب من بوابته: إن وُجدت يُنزَّل PDF مباشرة، وإلا تُطلب من المدرسة
   window.openCard = function (s) {
     student = s; photo = null;
-    $('#cardWho').textContent = s.name + ' — ' + (s.class_name || '');
-    $('#cardPhoto').value = ''; $('#cardSchool').value = s.school_name || ''; $('#cardMsg').textContent = '';
+    $('#cardSchool').value = s.school_name || '';
     $('#cardYear').value = $('#cardYear').value || year();
-    $('#cardMake').disabled = true;
-    dlg.showModal();
+    api('/api/students/' + encodeURIComponent(s.id) + '/photo').then(function (r) {
+      if (student !== s) return;
+      if (!r.photo) { showDialog('الطالب لم يرفع صورته بعد، اختر صورة'); return; }
+      var img = new Image();
+      img.onload = function () {
+        if (student !== s) return;
+        photo = img;
+        if (!$('#cardSchool').value.trim()) { showDialog('أدخل اسم المدرسة'); return; }
+        try { make(); } catch (e) { console.error(e); showDialog('تعذّر إنشاء الملف'); }
+      };
+      img.onerror = function () { showDialog('صورة الطالب تالفة، اختر صورة'); };
+      img.src = r.photo;
+    }).catch(function (e) { console.error(e); showDialog('تعذّر جلب صورة الطالب، اخترها يدوياً'); });
   };
   $('#cardPhoto').addEventListener('change', function () {
     var f = this.files[0];
@@ -79,7 +99,7 @@
   $('#cardMake').addEventListener('click', function () {
     var yr = $('#cardYear').value.trim();
     if (!photo || !yr || !$('#cardSchool').value.trim()) { $('#cardMsg').textContent = 'الصورة واسم المدرسة والسنة الدراسية مطلوبة'; return; }
-    try { build(photo, yr).save('card-' + student.id + '.pdf'); dlg.close(); }
+    try { make(); dlg.close(); }
     catch (e) { $('#cardMsg').textContent = 'تعذّر إنشاء الملف'; console.error(e); }
   });
   $('#cardCancel').addEventListener('click', function () { dlg.close(); });
