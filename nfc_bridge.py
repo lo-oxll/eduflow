@@ -63,6 +63,10 @@ def login_check():
             if request.path.startswith("/nfc/api/"):
                 return jsonify(error=msg), 403
             return msg, 403
+    if role == "student" and request.path == "/nfc/api/my-photo":
+        if request.method not in ("GET", "HEAD", "OPTIONS") and not _same_origin():
+            return jsonify(error="طلب غير موثوق"), 403
+        return None
     if role in ("admin", "school"):
         if request.method not in ("GET", "HEAD", "OPTIONS") and not _same_origin():
             if request.path.startswith("/nfc/api/"):
