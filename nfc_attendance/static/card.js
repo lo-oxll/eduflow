@@ -1,7 +1,8 @@
 (function () {
   'use strict';
-  // CR80 (85.6 × 54 mm) at ~300 dpi
-  var W = 1011, H = 638, MM_W = 85.6, MM_H = 54;
+  // 80 × 50 mm at 300 dpi = 945 × 591 px. التصميم مرسوم بعرض W ويُصغَّر إلى الناتج
+  var PX_W = 945, PX_H = 591, MM_W = 80, MM_H = 50;
+  var W = 1011, K = PX_W / W, H = PX_H / K;
   var $ = function (s) { return document.querySelector(s); };
   var dlg = $('#cardDlg'), student = null, photo = null;
 
@@ -10,8 +11,8 @@
     return y + '-' + (y + 1);
   }
   function page() {
-    var c = document.createElement('canvas'); c.width = W; c.height = H;
-    var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+    var c = document.createElement('canvas'); c.width = PX_W; c.height = PX_H;
+    var x = c.getContext('2d'); x.scale(K, K); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
     return c;
   }
   // يصغّر الخط حتى يتسع النص دون قصّه
