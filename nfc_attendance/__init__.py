@@ -594,7 +594,31 @@ def _link(student_id, uid):
     q("INSERT INTO nfc_cards (uid, student_id, created_at) VALUES (:u,:s,:t)", u=uid, s=student_id, t=_now())
 
 
+def _qr_code(student_id):
+    key = str(current_app.config.get("JWT_SECRET") or current_app.secret_key).encode()
+    sig = hmac.new(key, b"card:%d" % int(student_id), "sha256").hexdigest()[:16]
+    return ("EFS:%d.%s" % (int(student_id), sig)).upper()
+
+
+def _qr_student_id(code):
+    head, _, _sig = code.partition(".")
+    if not (head.startswith("EFS:") and head[4:].isdigit() and len(head) < 16):
+        return None
+    sid = int(head[4:])
+    return sid if hmac.compare_digest(code.encode(), _qr_code(sid).encode()) else None
+
+
+def _valid_code(uid):
+    if uid.startswith("EFS:"):
+        return _qr_student_id(uid) is not None
+    return 4 <= len(uid) <= 32 and all(c in "0123456789ABCDEF" for c in uid)
+
+
 def _lookup(uid):
+    if uid.strip().upper().startswith("EFS:"):
+        sid = _qr_student_id(uid.strip().upper())
+        r = q("SELECT * FROM nfc_students WHERE id=:i AND COALESCE(active,1)=1", i=sid) if sid else []
+        return r[0] if r else None
     r = q("SELECT s.* FROM nfc_cards c JOIN nfc_students s ON s.id=c.student_id "
           "WHERE c.uid=:u AND COALESCE(s.active,1)=1", u=uid.strip().upper())
     return r[0] if r else None
@@ -744,11 +768,15 @@ def portal_scan():
     """مسحة من كاميرا/NFC جهاز مستخدم داخل (مدرسة أو معلم أو مدير)، مقيّدة بمدرسته."""
     d = _json()
     uid = str(d.get("uid") or "").strip().upper()
-    if not (4 <= len(uid) <= 32) or any(c not in "0123456789ABCDEF" for c in uid):
-        return jsonify(error="UID غير صالح"), 400
+    if not _valid_code(uid):
+        return jsonify(error="رمز غير صالح"), 400
     sc = _sid()
     with _scan_lock:
-        found, school = _card_school(uid)
+        if uid.startswith("EFS:"):
+            st = _lookup(uid)
+            found, school = bool(st), (st or {}).get("school_id")
+        else:
+            found, school = _card_school(uid)
         if found and sc is not None and school != sc:
             return jsonify(error="هذه البطاقة تابعة لمدرسة أخرى"), 403
         data, code = _process_scan(uid, "", d.get("subject_id"))
@@ -959,6 +987,20 @@ def my_class_page():
         "nfc/my_class.html", teacher=teacher, error=err,
         classes=_homeroom_classes(teacher["id"]) if teacher else [],
         is_admin=is_admin, all_teachers=all_teachers)
+
+
+@bp.post("/api/my/lesson")
+def my_lesson():
+    """المعلم الداخل بحسابه يبدأ/ينهي حصته الحالية بدون بطاقة."""
+    teacher, err = _api_my_teacher()
+    if err or not teacher:
+        return jsonify(error=err or "هذا الزر لحساب المعلم"), 403
+    with _scan_lock:
+        _close_stale_sessions()
+        data, code = _unwrap(_teacher_scan(teacher))
+    if data.get("status") == "need_subject":
+        return jsonify(error="أضف حصتك إلى الجدول لتحديد المادة"), 400
+    return jsonify(data), code
 
 
 @bp.get("/api/my/classes")
@@ -1216,7 +1258,8 @@ def students():
            "LEFT JOIN nfc_cards c ON c.student_id=s.id WHERE COALESCE(s.active,1)=1"
            + _and("s.school_id", _sid(), p) + " ORDER BY s.class_name, s.name")
     rows, schools = q(sql, **p), _schools_info()
-    return jsonify([dict(r, school_name=schools.get(r["school_id"], {}).get("name") or "") for r in rows])
+    return jsonify([dict(r, school_name=schools.get(r["school_id"], {}).get("name") or "",
+                         qr=_qr_code(r["id"])) for r in rows])
 
 
 @bp.post("/api/students")
@@ -1803,8 +1846,21 @@ def _teacher_scan(teacher, subject_id=None, room_class=None):
             return jsonify(error="هذا المعلم لا يدرّس أي مادة لقاعة %s" % room_class), 400
     if not subs:
         return jsonify(error="لا توجد مواد مرتبطة بهذا المعلم — أضِف موادّه من صفحة المعلمين"), 400
-    chosen = None
-    if subject_id:
+    chosen, ends = None, None
+    if q("SELECT 1 AS x FROM nfc_schedule WHERE teacher_id=:t LIMIT 1", t=teacher["id"]):
+        # يُسمح بالبدء قبل موعد الحصة بعشر دقائق
+        slots = q("SELECT subject_id, end_time FROM nfc_schedule WHERE teacher_id=:t AND day=:d "
+                  "AND start_time<=:a AND end_time>:h ORDER BY start_time DESC", t=teacher["id"], d=n.weekday(),
+                  a=(n + timedelta(minutes=10)).strftime("%H:%M"), h=n.strftime("%H:%M"))
+        for slot in slots:
+            chosen = next((s for s in subs if s["id"] == slot["subject_id"]), None)
+            if chosen:
+                h, m = slot["end_time"].split(":")[:2]
+                ends = n.replace(hour=int(h), minute=int(m), second=0, microsecond=0)
+                break
+        if not chosen:
+            return jsonify(error="لا توجد حصة لك في الجدول بهذا الوقت"), 400
+    elif subject_id:
         chosen = next((s for s in subs if s["id"] == _int(subject_id)), None)
         if not chosen:
             return jsonify(error="هذه المادة ليست ضمن مواد هذا المعلم لهذه القاعة"), 400
@@ -1827,12 +1883,12 @@ def _teacher_scan(teacher, subject_id=None, room_class=None):
     if busy:
         return jsonify(status="class_busy", teacher=teacher, subject=chosen, class_name=cls,
                        busy_teacher=busy[0]["teacher_name"])
-    ends = n + timedelta(minutes=_duration_minutes())
+    ends = ends or n + timedelta(minutes=_duration_minutes())
     q("INSERT INTO nfc_sessions (teacher_id,subject_id,class_name,att_date,checkin_time,ends_at,school_id) "
       "VALUES (:t,:s,:c,:d,:n,:e,:sc)", t=teacher["id"], s=chosen["id"], c=cls, d=day, n=now,
       e=ends.strftime("%Y-%m-%d %H:%M:%S"), sc=teacher.get("school_id"))
     return jsonify(status="teacher_in", teacher=teacher, subject=chosen, class_name=cls, time=now,
-                   duration=_duration_minutes(), ends_at=ends.strftime("%Y-%m-%d %H:%M:%S"))
+                   duration=max(1, round((ends - n).total_seconds() / 60)), ends_at=ends.strftime("%Y-%m-%d %H:%M:%S"))
 
 
 def _student_scan(student, uid, room_class=None):
@@ -1849,7 +1905,8 @@ def _student_scan(student, uid, room_class=None):
     sess = [r for r in q("SELECT x.*, t.name AS teacher_name, sb.name AS subject_name FROM nfc_sessions x "
                          "JOIN nfc_teachers t ON t.id=x.teacher_id JOIN nfc_subjects sb ON sb.id=x.subject_id "
                          "WHERE x.att_date=:d AND x.checkout_time IS NULL AND (x.school_id=:sc OR (x.school_id IS NULL AND :sc IS NULL)) ORDER BY x.id DESC",
-                         d=date.today().isoformat(), sc=student.get("school_id")) if _ckey(r["class_name"]) == _ckey(cls)][:1]
+                         d=date.today().isoformat(), sc=student.get("school_id")) if _ckey(r["class_name"]) == _ckey(cls)
+            and datetime.now() <= _session_end(r) + timedelta(minutes=15)][:1]
     if not sess:
         # المعلم لم يدخل بعد — لا يُسجَّل حضور الطالب
         return jsonify(status="no_session", student=student)
@@ -1993,11 +2050,9 @@ def _process_scan_inner(uid, rk, subject_id=None):
         return {"error": "امسح بطاقة أو اختر طالباً"}, 400
     _close_stale_sessions()
     room = _room(rk) if rk else None
-    if rk and not room:
-        return {"error": "هذا القارئ غير مربوط بقاعة — عرّفه من صفحة القاعات والقرّاء"}, 400
     if room and room.get("school_id") is None and not _auth_enabled:
         return {"error": "هذا القارئ غير مربوط بمدرسة — عيّنه لمدرسة من صفحة القاعات والقرّاء"}, 400
-    room_class = room["class_name"] if room else None
+    room_class = (room["class_name"] or None) if room else None
     teacher = _lookup_teacher(uid)
     student = None if teacher else _lookup(uid)
     person = teacher or student
@@ -2030,7 +2085,11 @@ def _result_school(data, rk):
     if person.get("school_id") is not None:
         return person["school_id"]
     room = _room(rk) if rk else None
-    return room.get("school_id") if room else None
+    if room:
+        return room.get("school_id")
+    # قارئ عام وبطاقة غير معروفة: تُوجَّه للمدرسة إن كانت واحدة فقط مفعّلة
+    on = [i for i in _schools_info() if school_nfc_enabled(i)]
+    return on[0] if len(on) == 1 else None
 
 
 @bp.post("/api/attend")
@@ -2114,7 +2173,7 @@ def device_scan():
     uid = str(d.get("uid") or "").strip().upper()
     rk = str(d.get("reader_key") or "").strip()
     sid = str(d.get("scan_id") or "").strip()[:64]
-    if not (4 <= len(uid) <= 32) or any(c not in "0123456789ABCDEF" for c in uid):
+    if not _valid_code(uid):
         return jsonify(error="UID غير صالح"), 400
     if not rk or len(rk) > 100:
         return jsonify(error="اسم القارئ مطلوب"), 400
