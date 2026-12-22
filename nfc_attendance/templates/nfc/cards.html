@@ -29,7 +29,7 @@
 {% block js %}
 <script src="{{ url_for('nfc.static', filename='qrcode.js') }}"></script>
 <script src="{{ url_for('nfc.static', filename='jspdf.min.js') }}"></script>
-<script src="{{ url_for('nfc.static', filename='card.js') }}?v=3"></script>
+<script src="{{ url_for('nfc.static', filename='card.js') }}?v=4"></script>
 <script nonce="{{ csp_nonce }}">
 let last='',rows=[];
 async function load(){rows=await api('/api/students');draw();}
@@ -39,7 +39,7 @@ function draw(){
     <td>${esc(r.name)}</td><td>${esc(r.class_name)}</td><td>${esc(r.address)}</td><td>${esc(r.info)}</td><td dir="ltr">${r.uid?esc(r.uid):'—'}</td>
     <td class="act"><button data-a="link" data-id="${esc(r.id)}">ربط آخر بطاقة</button>
     ${r.uid?`<button class="ghost" data-a="unlink" data-uid="${esc(r.uid)}">فك الربط</button>`:''}
-    ${r.uid?`<button class="ghost" data-a="card" data-id="${esc(r.id)}">طباعة البطاقة</button>`:''}
+    <button class="ghost" data-a="card" data-id="${esc(r.id)}">طباعة البطاقة</button>
     <button class="ghost" data-a="edit" data-id="${esc(r.id)}">تعديل</button>
     <button class="danger" data-a="del" data-id="${esc(r.id)}">أرشفة</button></td></tr>`).join('');
 }

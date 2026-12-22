@@ -15,6 +15,7 @@
   <div class="row" role="group" aria-label="طريقة تسجيل الحضور" style="justify-content:center">
     <button id="modeQr" type="button" aria-pressed="false">مسح QR</button>
     <button id="modeNfc" type="button" aria-pressed="false">بطاقة NFC</button>
+    <button id="lesson" type="button" class="ghost">بدء / إنهاء حصتي (معلم)</button>
   </div>
   <div id="modeMsg" class="note" role="status">اختر طريقة التسجيل</div>
   <video id="cam" playsinline muted hidden style="width:100%;max-width:420px;border-radius:12px;align-self:center;max-height:36vh;object-fit:cover"></video>
@@ -113,6 +114,6 @@ onScan(s=>{
 });
 </script>
 <script src="{{ url_for('nfc.static', filename='jsqr.js') }}"></script>
-<script src="{{ url_for('nfc.static', filename='portal.js') }}?v=1"></script>
+<script src="{{ url_for('nfc.static', filename='portal.js') }}?v=2"></script>
 </body>
 </html>
